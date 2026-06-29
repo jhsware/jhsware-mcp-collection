@@ -1,0 +1,21 @@
+name: netquality_mcp
+description: >-
+  MCP server that measures internet connectivity quality and stability
+  (latency, jitter, loss, DNS, throughput) against zero-setup public endpoints,
+  with a quick spot-check mode and a long-running stability monitor.
+version: 0.1.0
+publish_to: none
+resolution: workspace
+
+environment:
+  sdk: ^3.11.4
+
+dependencies:
+  mcp_core:
+    path: ../mcp_core
+  mcp_dart: ^1.2.2
+  http: ^1.2.0
+
+dev_dependencies:
+  lints: ^6.0.0
+  test: ^1.25.6

@@ -1,0 +1,16 @@
+{
+  "operation": "dns",
+  "queries": [
+    {
+      "resolver": "https://doh.test/dns-query",
+      "domain": "example.com",
+      "success": true,
+      "ms": 10.0,
+      "answers": 1,
+      "error": null
+    }
+  ],
+  "success_rate": 100.0,
+  "avg_ms": 10.0,
+  "rating": "excellent"
+}

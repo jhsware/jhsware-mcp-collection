@@ -1,0 +1,28 @@
+# Test configuration for netquality_mcp.
+#
+# Layout:
+#   test/*.dart                               unit tests (config, probes, tool
+#                                             surface)
+#   test/operations/<group>_test.dart         per-operation unit tests using a
+#                                             mocked http.Client (fake_http) and
+#                                             a FakeClock
+#   test/operations/<group>_regression_test.dart
+#                                             golden regression: drives the tool
+#                                             end-to-end against fake HTTP and
+#                                             asserts test/golden/*.json   [tag: regression]
+#   test/integration/full_dispatch_test.dart  full-surface integration test over
+#                                             every operation              [tag: integration]
+#
+# Run everything:     dart test
+# Only regression:    dart test -t regression
+# Only integration:   dart test -t integration
+# Exclude e2e:        dart test -x integration
+#
+# Updating goldens: golden JSON lives in test/golden/. After an intentional
+# change to an operation's output, run the relevant *_regression_test.dart,
+# review the diff, then edit the matching test/golden/<name>.json to the new
+# expected output.
+
+tags:
+  regression:
+  integration:
