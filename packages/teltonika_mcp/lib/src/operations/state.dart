@@ -4,6 +4,7 @@ import 'package:mcp_core/mcp_core.dart';
 import 'package:mcp_dart/mcp_dart.dart';
 
 import '../backup/backup_manifest.dart';
+import '../backup/backup_reader.dart';
 import '../backup/backup_writer.dart';
 import '../backup/config_sections.dart';
 import '../model/parsing.dart';
@@ -13,9 +14,10 @@ import 'signal.dart' show firstModem;
 
 /// The state backup/restore operation group on the `teltonika` tool.
 ///
-/// Currently exposes `save-state`. [backupSecret] is the passphrase used to
-/// encrypt sensitive values; when null (no `--backup-secret`) the operation
-/// refuses to back up a configuration that contains secret plaintext.
+/// Exposes `save-state` and `restore-state`. [backupSecret] is the passphrase
+/// used to encrypt (save) and decrypt (restore) sensitive values; when null
+/// (no `--backup-secret`) save-state refuses a configuration that contains
+/// secret plaintext and restore-state cannot read an encrypted backup.
 List<Operation> stateOperations(
   RutosRestClient? client, {
   String? backupSecret,
@@ -30,13 +32,15 @@ List<Operation> stateOperations(
       schema: {
         'path': JsonSchema.string(
           description:
-              'Target directory on the MCP host to write the backup into '
-              '(created if absent). Required for save-state.',
+              'Target directory on the MCP host: where save-state writes the '
+              'backup (created if absent) and where restore-state reads it. '
+              'Required.',
         ),
         'sections': JsonSchema.string(
           description:
-              'Optional comma-separated subset of config sections to back up '
-              '(save-state). Default: all catalogued sections.',
+              'Optional comma-separated subset of config sections (default: '
+              'all catalogued sections). Applies to save-state and '
+              'restore-state.',
         ),
         'overwrite': JsonSchema.boolean(
           description:
@@ -50,6 +54,26 @@ List<Operation> stateOperations(
       handler: withClient(
         client,
         (c, args) => _saveState(c, args, backupSecret: backupSecret),
+      ),
+    ),
+    Operation(
+      name: 'restore-state',
+      description:
+          'Restore a backup folder (created by save-state) to the device: '
+          'verifies integrity, decrypts secrets, and applies the config in a '
+          'safe order. Use dry_run:true to preview without changes; the real '
+          'apply requires confirm:true and overwrites live config (may drop '
+          'the connection).',
+      schema: {
+        'dry_run': JsonSchema.boolean(
+          description:
+              'Preview the restore plan (sections, decrypted-field counts, '
+              'warnings) without touching the device. Default: false.',
+        ),
+      },
+      handler: withClient(
+        client,
+        (c, args) => _restoreState(c, args, backupSecret: backupSecret),
       ),
     ),
   ];
@@ -189,6 +213,148 @@ Future<CallToolResult> _saveState(
   }
 }
 
+Future<CallToolResult> _restoreState(
+  RutosRestClient client,
+  Map<String, dynamic> args, {
+  String? backupSecret,
+}) async {
+  final rawPath = (args['path'] as String?)?.trim();
+  if (rawPath == null || rawPath.isEmpty) {
+    return actionableError(
+      'restore-state requires a backup "path".',
+      suggestion: 'Provide the directory created by save-state.',
+    );
+  }
+  final pathError = validateBackupPath(rawPath);
+  if (pathError != null) {
+    return actionableError(
+      'Invalid path: $pathError.',
+      suggestion:
+          'Use a plain absolute or relative directory path without ".." '
+          'segments.',
+    );
+  }
+  final directory = Directory(rawPath);
+  if (!await directory.exists()) {
+    return actionableError(
+      'The backup directory "$rawPath" does not exist.',
+      suggestion: 'Check the path points at a folder created by save-state.',
+    );
+  }
+
+  final requested = parseSectionList(args['sections']);
+  for (final name in requested) {
+    if (configSectionByName(name) == null) {
+      return actionableError(
+        'Unknown section "$name".',
+        suggestion:
+            'Valid sections: ${configSections.map((s) => s.name).join(", ")}.',
+      );
+    }
+  }
+
+  final dryRun = args['dry_run'] == true;
+  final confirm = args['confirm'] == true;
+
+  final RestoreLoad loaded;
+  try {
+    loaded = await BackupReader(
+      directory: directory,
+      backupSecret: backupSecret,
+    ).load(onlySections: requested.isEmpty ? null : requested);
+  } on FileSystemException catch (failure) {
+    return actionableError(
+      'Could not read the backup: ${failure.message}.',
+      suggestion: 'Check that "$rawPath" is readable.',
+    );
+  }
+
+  switch (loaded) {
+    case RestoreError(:final message, :final suggestion):
+      return actionableError(message, suggestion: suggestion);
+    case RestoreLoaded(:final sections, :final warnings):
+      final ordered = _orderByRestoreRank(sections);
+      const disruptionWarning =
+          'Applying overwrites the live configuration and may drop the '
+          'management connection mid-restore (network/mobile/firewall); a '
+          'reboot may be required.';
+
+      if (dryRun) {
+        return jsonResult({
+          'operation': 'restore-state',
+          'dry_run': true,
+          'path': rawPath,
+          'total_sections': ordered.length,
+          'would_apply': [
+            for (final section in ordered)
+              {
+                'section': section.name,
+                'endpoint': configSectionByName(section.name)?.endpoint,
+                'decrypted_fields': section.decryptedFieldCount,
+              },
+          ],
+          'warnings': [...warnings, disruptionWarning],
+          'note': 'Re-run with dry_run:false and confirm:true to apply.',
+        });
+      }
+
+      if (!confirm) {
+        return actionableError(
+          'restore-state would overwrite the live device configuration and was '
+          'not applied.',
+          suggestion:
+              'Re-run with confirm: true to apply, or dry_run: true to preview '
+              'first. $disruptionWarning',
+        );
+      }
+
+      final results = <Map<String, dynamic>>[];
+      var failures = 0;
+      for (final section in ordered) {
+        try {
+          await client.putConfig(
+            section.name,
+            section.data ?? const <String, dynamic>{},
+          );
+          results.add({
+            'section': section.name,
+            'status': 'applied',
+            'decrypted_fields': section.decryptedFieldCount,
+          });
+        } on HttpFailure catch (failure) {
+          failures++;
+          results.add({
+            'section': section.name,
+            'status': 'failed',
+            'http_status': failure.statusCode,
+          });
+        } on ConnectionFailure {
+          failures++;
+          results.add({
+            'section': section.name,
+            'status': 'failed',
+            'error': 'connection lost (the restore may have dropped the link)',
+          });
+        }
+      }
+
+      return jsonResult({
+        'operation': 'restore-state',
+        'applied': failures == 0,
+        'path': rawPath,
+        'total_sections': ordered.length,
+        'failures': failures,
+        'sections': results,
+        if (warnings.isNotEmpty) 'warnings': warnings,
+        if (failures > 0)
+          'note':
+              'Some sections failed to apply; the device may be partially '
+              'restored. Restore connectivity and re-run (optionally with a '
+              'sections subset).',
+      });
+  }
+}
+
 /// Reads best-effort, redacted device identity for the manifest.
 ///
 /// Device metadata is non-critical; any failure yields an empty [BackupDevice].
@@ -208,6 +374,18 @@ Future<BackupDevice> _readDevice(RutosRestClient client) async {
   } catch (_) {
     return const BackupDevice();
   }
+}
+
+/// Orders [sections] by their catalogue [ConfigSection.restoreRank] (ascending);
+/// sections not in the catalogue are applied last.
+List<RestoreSection> _orderByRestoreRank(List<RestoreSection> sections) {
+  final ordered = [...sections];
+  ordered.sort((a, b) {
+    final ra = configSectionByName(a.name)?.restoreRank ?? (1 << 30);
+    final rb = configSectionByName(b.name)?.restoreRank ?? (1 << 30);
+    return ra.compareTo(rb);
+  });
+  return ordered;
 }
 
 /// Parses a `sections` argument: a comma-separated string or a list of names.

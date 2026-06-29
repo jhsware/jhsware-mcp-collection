@@ -8,10 +8,10 @@ String _text(CallToolResult result) =>
 
 void main() {
   group('teltonika operation surface', () {
-    test('exposes all 24 operations in order', () {
-      expect(teltonikaOperations, hasLength(24));
+    test('exposes all 25 operations in order', () {
+      expect(teltonikaOperations, hasLength(25));
       expect(teltonikaOperations.first, 'signal-status');
-      expect(teltonikaOperations.last, 'save-state');
+      expect(teltonikaOperations.last, 'restore-state');
       expect(
         teltonikaOperations,
         containsAll(<String>[
@@ -39,11 +39,14 @@ void main() {
           'antenna-status',
           'uplink-status',
           'save-state',
+          'restore-state',
         ]),
       );
     });
 
     test('flags exactly the five documented disruptive operations', () {
+      // restore-state enforces confirm in-handler (so dry_run needs none) and is
+      // deliberately NOT router-disruptive, so the gated set stays at five.
       expect(
         disruptiveOperations,
         unorderedEquals(<String>[
@@ -67,8 +70,8 @@ void main() {
           // system-log parameters, merged into the single tool's schema.
           'lines', 'severity', 'since', 'until', 'grep', 'cursor',
           'newest_first',
-          // save-state parameters.
-          'path', 'sections', 'overwrite', 'label',
+          // save-state / restore-state parameters.
+          'path', 'sections', 'overwrite', 'label', 'dry_run',
         ]),
       );
     });

@@ -140,10 +140,22 @@ void main() {
     if (backupDir.existsSync()) backupDir.deleteSync(recursive: true);
   });
 
-  // The full happy-path map, including the filesystem-backed `save-state`.
+  // An unencrypted backup that the restore-state dry-run can read. The mock's
+  // backed-up sections (wireless/ping_reboot config) hold no secrets, so no
+  // backup secret is needed.
+  setUpAll(() async {
+    await _dispatch({
+      'operation': 'save-state',
+      'path': '${backupDir.path}/restore_src',
+      'overwrite': true,
+    });
+  });
+
+  // The full happy-path map, including the filesystem-backed state operations.
   final happyPath = <String, Map<String, dynamic>>{
     ..._baseHappyPath,
-    'save-state': {'path': '${backupDir.path}/backup', 'overwrite': true},
+    'save-state': {'path': '${backupDir.path}/save_out', 'overwrite': true},
+    'restore-state': {'path': '${backupDir.path}/restore_src', 'dry_run': true},
   };
 
   test('every operation has a happy-path entry', () {
