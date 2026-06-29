@@ -1,0 +1,29 @@
+# Test configuration for teltonika_mcp.
+#
+# Layout:
+#   test/*.dart                               unit tests (models, signal quality,
+#                                             REST client, tool surface)
+#   test/operations/<group>_test.dart         per-operation unit tests using a
+#                                             mocked RutosRestClient (fake_http)
+#   test/operations/<group>_regression_test.dart
+#                                             golden regression: drives the tool
+#                                             end-to-end against a mock RutOS
+#                                             server seeded from test/fixtures and
+#                                             asserts test/golden/*.json   [tag: regression]
+#   test/integration/full_dispatch_test.dart  full-surface integration test over
+#                                             all 19 operations            [tag: integration]
+#
+# Run everything:     dart test
+# Only regression:    dart test -t regression
+# Only integration:   dart test -t integration
+# Exclude e2e:        dart test -x integration
+#
+# Updating goldens: golden JSON lives in test/golden/. After an intentional
+# change to an operation's output, run the relevant *_regression_test.dart,
+# review the diff, then edit the matching test/golden/<name>.json to the new
+# expected output. The representative device payloads in test/fixtures/ should be
+# replaced with real captures during endpoint verification.
+
+tags:
+  regression:
+  integration:
