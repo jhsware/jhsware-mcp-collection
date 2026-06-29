@@ -2,84 +2,55 @@
 //
 // Exposes a single `netquality` tool whose `operation` enum dispatches to
 // connectivity-quality probes, built on the shared `mcp_core` OperationRouter.
-// During scaffolding every operation is a "not implemented yet" placeholder
-// that still declares its real name/description/parameters. See
-// docs/netquality-mcp-design.md for the operation catalogue and endpoint
-// mapping.
+// The spot operations (latency/dns/download/upload/spot-check) are implemented;
+// the stability operations are placeholders pending later work. All network
+// access is behind an injected http.Client + Clock so the tool is testable
+// offline. See docs/netquality-mcp-design.md for the operation catalogue.
 
+import 'package:http/http.dart' as http;
 import 'package:mcp_core/mcp_core.dart';
 import 'package:mcp_dart/mcp_dart.dart';
 
 import 'config.dart';
 import 'operations/handler_support.dart';
+import 'operations/spot.dart';
+import 'probes/dns_probe.dart';
+import 'probes/latency_probe.dart';
+import 'probes/probe.dart';
+import 'probes/speed_probe.dart';
 
-/// Builds the nine operations of the `netquality` tool.
-///
-/// [config] supplies endpoint defaults/overrides to the probe implementations;
-/// the current placeholders do not yet consult it.
-List<Operation> _buildOperations(NetQualityConfig config) => <Operation>[
-      pendingOperation(
-        'latency',
-        'Measure round-trip latency, jitter and packet loss to the configured '
-            'targets.',
-        schema: {
-          'samples': JsonSchema.integer(
-            description: 'Number of latency samples to take. Default: 10.',
+/// Builds the probe set for [config], using the injected [client]/[clock] and
+/// honouring any individual probe override (used by tests to supply fakes).
+SpotProbes _probesFor(
+  NetQualityConfig config,
+  http.Client client,
+  Clock clock, {
+  LatencyProbe? latencyProbe,
+  DnsProbe? dnsProbe,
+  ThroughputProbe? throughputProbe,
+}) =>
+    SpotProbes(
+      latency: latencyProbe ?? SocketLatencyProbe(clock: clock),
+      dns: dnsProbe ??
+          DohDnsProbe(
+            client: client,
+            clock: clock,
+            resolvers: config.dohResolvers,
           ),
-          'interval_ms': JsonSchema.integer(
-            description: 'Delay between samples in milliseconds. Default: 200.',
+      throughput: throughputProbe ??
+          HttpThroughputProbe(
+            client: client,
+            clock: clock,
+            downloadUrl: config.downloadUrl,
+            uploadUrl: config.uploadUrl,
           ),
-          'target': JsonSchema.string(
-            description: 'Override target as host:port for this call.',
-          ),
-        },
-      ),
-      pendingOperation(
-        'dns',
-        'Measure DNS resolution time and success across resolvers and domains.',
-        schema: {
-          'domain': JsonSchema.string(
-            description: 'Single domain to resolve (default: configured set).',
-          ),
-          'resolver': JsonSchema.string(
-            description: 'Single DoH resolver URL (default: configured set).',
-          ),
-        },
-      ),
-      pendingOperation(
-        'download',
-        'Measure downlink throughput (consumes data).',
-        schema: {
-          'bytes': JsonSchema.integer(
-            description: 'Payload size in bytes. Default: 10000000 (10 MB).',
-          ),
-        },
-      ),
-      pendingOperation(
-        'upload',
-        'Measure uplink throughput (consumes data).',
-        schema: {
-          'bytes': JsonSchema.integer(
-            description: 'Payload size in bytes. Default: 5000000 (5 MB).',
-          ),
-        },
-      ),
-      pendingOperation(
-        'spot-check',
-        'Run a composite, quality-rated QoS snapshot (latency + DNS, plus '
-            'throughput unless disabled).',
-        schema: {
-          'throughput': JsonSchema.boolean(
-            description: 'Include download/upload throughput. Default: true.',
-          ),
-          'download_bytes': JsonSchema.integer(
-            description: 'Override the download payload size in bytes.',
-          ),
-          'upload_bytes': JsonSchema.integer(
-            description: 'Override the upload payload size in bytes.',
-          ),
-        },
-      ),
+    );
+
+/// Builds all nine operations: the implemented spot operations plus the
+/// stability placeholders (implemented in later work).
+List<Operation> _buildOperations(NetQualityConfig config, SpotProbes probes) =>
+    <Operation>[
+      ...spotOperations(config, probes),
       pendingOperation(
         'stability-start',
         'Start a background stability monitor and return a session_id.',
@@ -125,9 +96,27 @@ List<Operation> _buildOperations(NetQualityConfig config) => <Operation>[
 
 /// Builds the `netquality` [OperationRouter].
 ///
-/// Exposed for testing the operation surface and dispatch behaviour without
-/// standing up an [McpServer]. [config] defaults to the public defaults.
-OperationRouter buildNetQualityRouter({NetQualityConfig? config}) {
+/// Exposed for testing the operation surface and dispatch behaviour without an
+/// [McpServer]. Network access uses [client] (default a real [http.Client]) and
+/// [clock] (default [SystemClock]); individual probes can be overridden with
+/// [latencyProbe]/[dnsProbe]/[throughputProbe] so tests run fully offline.
+OperationRouter buildNetQualityRouter({
+  NetQualityConfig? config,
+  http.Client? client,
+  Clock? clock,
+  LatencyProbe? latencyProbe,
+  DnsProbe? dnsProbe,
+  ThroughputProbe? throughputProbe,
+}) {
+  final cfg = config ?? const NetQualityConfig();
+  final probes = _probesFor(
+    cfg,
+    client ?? http.Client(),
+    clock ?? SystemClock(),
+    latencyProbe: latencyProbe,
+    dnsProbe: dnsProbe,
+    throughputProbe: throughputProbe,
+  );
   return OperationRouter(
     toolName: 'netquality',
     toolDescription:
@@ -136,23 +125,18 @@ OperationRouter buildNetQualityRouter({NetQualityConfig? config}) {
         'download, upload, spot-check) return a quality-rated snapshot; '
         'stability operations (stability-start/status/stop/list) run a '
         'long-lived background monitor that catches intermittent drops.',
-  )..registerAll(_buildOperations(config ?? const NetQualityConfig()));
+  )..registerAll(_buildOperations(cfg, probes));
 }
 
 /// All operation names exposed by the `netquality` tool, in registration order.
 final List<String> netQualityOperations =
-    _buildOperations(const NetQualityConfig())
-        .map((op) => op.name)
-        .toList(growable: false);
+    buildNetQualityRouter().operationNames;
 
 /// Operations that disrupt the live system and require `confirm: true`.
 ///
 /// None currently — every netquality operation is a measurement.
 final List<String> disruptiveOperations =
-    _buildOperations(const NetQualityConfig())
-        .where((op) => op.disruptive)
-        .map((op) => op.name)
-        .toList(growable: false);
+    buildNetQualityRouter().disruptiveOperations;
 
 /// Creates and configures the netquality MCP server.
 McpServer createNetQualityServer([NetQualityConfig? config]) {

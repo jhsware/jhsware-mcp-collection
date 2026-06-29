@@ -1,0 +1,56 @@
+{
+  "operation": "spot-check",
+  "overall": "excellent",
+  "latency": {
+    "target": "test.target:443",
+    "samples": 3,
+    "loss_percent": 0.0,
+    "rtt_ms": [20.0, 20.0, 20.0],
+    "stats": {
+      "count": 3,
+      "min": 20.0,
+      "max": 20.0,
+      "avg": 20.0,
+      "p50": 20.0,
+      "p95": 20.0,
+      "stddev": 0.0,
+      "jitter": 0.0
+    },
+    "rating": "excellent"
+  },
+  "dns": {
+    "queries": [
+      {
+        "resolver": "https://doh.test/dns-query",
+        "domain": "example.com",
+        "success": true,
+        "ms": 10.0,
+        "answers": 1,
+        "error": null
+      }
+    ],
+    "success_rate": 100.0,
+    "avg_ms": 10.0,
+    "rating": "excellent"
+  },
+  "download": {
+    "direction": "download",
+    "bytes": 1000000,
+    "elapsed_ms": 80.0,
+    "mbps": 100.0,
+    "success": true,
+    "error": null,
+    "rating": "excellent",
+    "data_usage_note": "This probe transfers real data; mind metered or capped connections."
+  },
+  "upload": {
+    "direction": "upload",
+    "bytes": 500000,
+    "elapsed_ms": 200.0,
+    "mbps": 20.0,
+    "success": true,
+    "error": null,
+    "rating": "excellent",
+    "data_usage_note": "This probe transfers real data; mind metered or capped connections."
+  }
+}

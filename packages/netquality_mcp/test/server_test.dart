@@ -37,9 +37,10 @@ void main() {
           'domain',
           'resolver',
           'bytes',
-          'throughput',
+          'skip_speed',
           'download_bytes',
           'upload_bytes',
+          'throughput',
           'duration_minutes',
           'interval_seconds',
           'session_id',
@@ -61,8 +62,14 @@ void main() {
       expect(_text(result), contains('operation parameter is required'));
     });
 
-    test('every placeholder reports that it is not implemented yet', () async {
-      for (final op in netQualityOperations) {
+    test('the stability operations are still placeholders', () async {
+      const stability = <String>[
+        'stability-start',
+        'stability-status',
+        'stability-stop',
+        'stability-list',
+      ];
+      for (final op in stability) {
         final result =
             await buildNetQualityRouter().dispatch({'operation': op});
         expect(_text(result), contains('not implemented yet'), reason: op);

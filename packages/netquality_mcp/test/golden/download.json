@@ -1,0 +1,11 @@
+{
+  "operation": "download",
+  "direction": "download",
+  "bytes": 1000000,
+  "elapsed_ms": 80.0,
+  "mbps": 100.0,
+  "success": true,
+  "error": null,
+  "rating": "excellent",
+  "data_usage_note": "This probe transfers real data; mind metered or capped connections."
+}
