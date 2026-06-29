@@ -5,9 +5,8 @@ import 'tool_results.dart';
 /// Handles a single dispatched operation.
 ///
 /// [args] is the full tool argument map (including `operation` and `confirm`).
-typedef OperationHandler = Future<CallToolResult> Function(
-  Map<String, dynamic> args,
-);
+typedef OperationHandler =
+    Future<CallToolResult> Function(Map<String, dynamic> args);
 
 /// A single operation exposed by an [OperationRouter].
 class Operation {
@@ -49,10 +48,7 @@ class Operation {
 class OperationRouter {
   /// Creates a router for a tool named [toolName] described by
   /// [toolDescription].
-  OperationRouter({
-    required this.toolName,
-    required this.toolDescription,
-  });
+  OperationRouter({required this.toolName, required this.toolDescription});
 
   /// The MCP tool name to register.
   final String toolName;
@@ -75,11 +71,11 @@ class OperationRouter {
   }
 
   /// Registers every operation in [operations], in order.
-  void registerAll(Iterable<Operation> operations) => operations.forEach(register);
+  void registerAll(Iterable<Operation> operations) =>
+      operations.forEach(register);
 
   /// The registered operation names, in registration order.
-  List<String> get operationNames =>
-      _operations.keys.toList(growable: false);
+  List<String> get operationNames => _operations.keys.toList(growable: false);
 
   /// The names of the registered operations flagged [Operation.disruptive].
   List<String> get disruptiveOperations => _operations.values

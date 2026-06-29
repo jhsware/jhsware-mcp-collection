@@ -44,16 +44,18 @@ void main() {
   });
 
   group('measure', () {
-    test('returns the body result and the elapsed measured by the clock',
-        () async {
-      final clock = FakeClock();
-      final result = await measure(clock, () async {
-        clock.advance(const Duration(milliseconds: 250));
-        return 'ok';
-      });
-      expect(result.value, 'ok');
-      expect(result.elapsed, const Duration(milliseconds: 250));
-    });
+    test(
+      'returns the body result and the elapsed measured by the clock',
+      () async {
+        final clock = FakeClock();
+        final result = await measure(clock, () async {
+          clock.advance(const Duration(milliseconds: 250));
+          return 'ok';
+        });
+        expect(result.value, 'ok');
+        expect(result.elapsed, const Duration(milliseconds: 250));
+      },
+    );
 
     test('elapsed is zero when no time is advanced', () async {
       final clock = FakeClock();

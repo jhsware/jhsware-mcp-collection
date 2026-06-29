@@ -66,9 +66,19 @@ void main() {
 
     test('toJson round-trips all fields', () {
       final json = summarize(const [1, 2]).toJson();
-      expect(json.keys, containsAll(<String>[
-        'count', 'min', 'max', 'avg', 'p50', 'p95', 'stddev', 'jitter',
-      ]));
+      expect(
+        json.keys,
+        containsAll(<String>[
+          'count',
+          'min',
+          'max',
+          'avg',
+          'p50',
+          'p95',
+          'stddev',
+          'jitter',
+        ]),
+      );
       expect(json['count'], 2);
       expect(json['min'], 1);
       expect(json['max'], 2);

@@ -6,9 +6,7 @@ class FilterValidation {
   final bool isAllowed;
   final String? reason;
 
-  const FilterValidation.allowed()
-      : isAllowed = true,
-        reason = null;
+  const FilterValidation.allowed() : isAllowed = true, reason = null;
 
   const FilterValidation.denied(this.reason) : isAllowed = false;
 

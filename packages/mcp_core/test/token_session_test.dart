@@ -8,13 +8,10 @@ void main() {
     test('authenticates lazily and caches a valid token', () async {
       var calls = 0;
       final now = DateTime(2026, 1, 1, 12);
-      final session = TokenSession(
-        () async {
-          calls++;
-          return AuthResult('tok', expiresAt: now.add(const Duration(hours: 1)));
-        },
-        now: () => now,
-      );
+      final session = TokenSession(() async {
+        calls++;
+        return AuthResult('tok', expiresAt: now.add(const Duration(hours: 1)));
+      }, now: () => now);
 
       expect(session.hasValidToken, isFalse);
       expect(await session.token(), 'tok');
@@ -48,16 +45,13 @@ void main() {
     test('treats an expired token as invalid', () async {
       var calls = 0;
       var current = DateTime(2026, 1, 1, 12);
-      final session = TokenSession(
-        () async {
-          calls++;
-          return AuthResult(
-            'tok-$calls',
-            expiresAt: current.add(const Duration(minutes: 5)),
-          );
-        },
-        now: () => current,
-      );
+      final session = TokenSession(() async {
+        calls++;
+        return AuthResult(
+          'tok-$calls',
+          expiresAt: current.add(const Duration(minutes: 5)),
+        );
+      }, now: () => current);
 
       expect(await session.token(), 'tok-1');
       current = current.add(const Duration(minutes: 10));
@@ -67,14 +61,13 @@ void main() {
     test('forceRefresh discards a still-valid token', () async {
       var calls = 0;
       final now = DateTime(2026, 1, 1, 12);
-      final session = TokenSession(
-        () async {
-          calls++;
-          return AuthResult('tok-$calls',
-              expiresAt: now.add(const Duration(hours: 1)));
-        },
-        now: () => now,
-      );
+      final session = TokenSession(() async {
+        calls++;
+        return AuthResult(
+          'tok-$calls',
+          expiresAt: now.add(const Duration(hours: 1)),
+        );
+      }, now: () => now);
 
       expect(await session.token(), 'tok-1');
       expect(await session.token(forceRefresh: true), 'tok-2');
@@ -84,14 +77,13 @@ void main() {
     test('invalidate forces re-authentication', () async {
       var calls = 0;
       final now = DateTime(2026, 1, 1, 12);
-      final session = TokenSession(
-        () async {
-          calls++;
-          return AuthResult('tok-$calls',
-              expiresAt: now.add(const Duration(hours: 1)));
-        },
-        now: () => now,
-      );
+      final session = TokenSession(() async {
+        calls++;
+        return AuthResult(
+          'tok-$calls',
+          expiresAt: now.add(const Duration(hours: 1)),
+        );
+      }, now: () => now);
 
       expect(await session.token(), 'tok-1');
       session.invalidate();
@@ -131,8 +123,11 @@ void main() {
 
     test('AuthResult.withTtl computes expiry from now', () {
       final base = DateTime(2026, 1, 1, 12);
-      final result = AuthResult.withTtl('tok', const Duration(minutes: 5),
-          now: base);
+      final result = AuthResult.withTtl(
+        'tok',
+        const Duration(minutes: 5),
+        now: base,
+      );
       expect(result.expiresAt, base.add(const Duration(minutes: 5)));
     });
   });

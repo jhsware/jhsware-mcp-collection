@@ -72,7 +72,10 @@ void main() {
 
     test('uses hasMore when total is unknown', () {
       expect(computeNextOffset(offset: 0, returned: 50, hasMore: true), 50);
-      expect(computeNextOffset(offset: 0, returned: 50, hasMore: false), isNull);
+      expect(
+        computeNextOffset(offset: 0, returned: 50, hasMore: false),
+        isNull,
+      );
     });
 
     test('treats an empty page as the end', () {
@@ -82,7 +85,11 @@ void main() {
 
   group('paginationMeta', () {
     test('always includes returned, truncated and next_cursor', () {
-      final meta = paginationMeta(returned: 3, truncated: true, nextCursor: 'c1');
+      final meta = paginationMeta(
+        returned: 3,
+        truncated: true,
+        nextCursor: 'c1',
+      );
       expect(meta['returned'], 3);
       expect(meta['truncated'], true);
       expect(meta['next_cursor'], 'c1');
