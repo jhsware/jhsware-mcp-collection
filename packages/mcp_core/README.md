@@ -15,6 +15,13 @@ Provides:
   `&&`, `||`), shell expansion (`$`, backtick, `$(`, `((`) and path traversal
   (`..`) in user-supplied filter/grep strings, quote-aware, before they reach
   an external command.
+- **stats** — `summarize()` reduces a numeric series to a `Stats` value
+  (count, min, max, avg, nearest-rank `p50`/`p95`, population stddev and
+  consecutive-sample jitter); an empty series yields `Stats.empty()` instead of
+  throwing.
+- **Clock** — an injectable time source: wall-clock `now()` plus a monotonic
+  `elapsed` for timing. `SystemClock` is the production implementation and the
+  `measure()` helper times an async body, returning a `(value, elapsed)` record.
 - **OperationRouter** — registers a single MCP tool whose `operation` enum
   dispatches to per-operation handlers, merges each operation's JSON-schema
   fragment into one input schema, and gates disruptive operations behind
@@ -30,7 +37,7 @@ Provides:
 - **stdio bootstrap** — `runStdioServer` connects a server to a stdio transport.
 - **logging** — a stderr logger with levels and a `redact` helper.
 
-Test helpers (an in-memory fake HTTP client) live under
-`package:mcp_core/testing.dart`.
+Test helpers (an in-memory fake HTTP client and a deterministic `FakeClock`)
+live under `package:mcp_core/testing.dart`.
 
 This package is workspace-internal (`publish_to: none`).

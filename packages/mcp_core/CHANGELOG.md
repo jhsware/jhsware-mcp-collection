@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.0
+
+- Add `summarize()`/`Stats`: a reusable numeric-series summary (count, min,
+  max, avg, nearest-rank `p50`/`p95`, population stddev and consecutive-sample
+  jitter). An empty series yields `Stats.empty()` rather than throwing.
+  Generalises the inlined `_stats` from `teltonika_mcp`'s `signal-sample`.
+- Add an injectable `Clock` (wall-clock `now()` + monotonic `elapsed`),
+  `SystemClock`, and a `measure()` timing helper. A deterministic `FakeClock`
+  test double is exported from `package:mcp_core/testing.dart`.
+
 ## 0.2.0
 
 - Add pagination/batching helpers (`clampLimit`, `truncateText`,

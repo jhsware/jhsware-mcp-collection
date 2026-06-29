@@ -4,7 +4,7 @@ description: >-
   helpers, an operation router with confirmation gating, server config/argument
   parsing, a JSON HTTP client (bearer auth, retry, self-signed TLS), a
   token-session cache, a stdio bootstrap helper, and secret-safe logging.
-version: 0.2.0
+version: 0.3.0
 publish_to: none
 resolution: workspace
 
