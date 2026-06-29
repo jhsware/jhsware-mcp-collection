@@ -154,6 +154,17 @@ lib/src/model/…             typed parsing of status/config payloads
   sessions are required (unlike the email server's batched jobs), though
   `signal-sample` performs a short bounded poll loop.
 
+> **One tool, many operations — a deliberate choice.** All capabilities live on
+> the single `teltonika` tool via `mcp_core`'s `OperationRouter`; capability
+> groups return `List<Operation>` merged in `_buildOperations`, so adding an
+> operation never adds a tool. The nix-infra-machine MCP takes the opposite
+> approach (separate `remote-command`, `journalctl`, `systemctl`,
+> `system-stats` tools); that multi-tool layout was **deliberately not adopted**
+> here. Only its journalctl-style batched/paginated output and read-only filter
+> validation were borrowed for `system-log` (see
+> [§5.6](#56-system-log-diagnostics) and [§8](#8-safety--confirmation-model)).
+
+
 ### 4.1 Configuration & credentials
 
 | Setting | CLI flag | Env var | Default | Notes |
