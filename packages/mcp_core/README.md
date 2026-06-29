@@ -6,6 +6,15 @@ Provides:
 
 - **tool results** — `actionableError`, `textResult`, `jsonResult` helpers that
   return `CallToolResult`s with a consistent shape.
+- **pagination** — `clampLimit`, `truncateText`, `computeNextOffset`,
+  `paginationMeta` and `paginatedJsonResult` for batching/paginating
+  high-volume reads (lines clamp, truncation marker, a flat JSON envelope with
+  `returned`/`truncated`/`next_cursor`/`next_offset` and an echoed query) so a
+  tool never floods an LLM's context.
+- **filter safety** — `validateFilter` rejects command chaining (`;`, `|`,
+  `&&`, `||`), shell expansion (`$`, backtick, `$(`, `((`) and path traversal
+  (`..`) in user-supplied filter/grep strings, quote-aware, before they reach
+  an external command.
 - **OperationRouter** — registers a single MCP tool whose `operation` enum
   dispatches to per-operation handlers, merges each operation's JSON-schema
   fragment into one input schema, and gates disruptive operations behind
