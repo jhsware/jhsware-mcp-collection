@@ -1,7 +1,7 @@
 # Teltonika TCR100 MCP Server — Design
 
 **Package:** `teltonika_mcp` (part of the `mcp-collection` Dart workspace)
-**Status:** Design — implementation scaffolded, operation handlers pending
+**Status:** Implemented — all 19 operations built on the shared `mcp_core` package and a typed RutOS REST client, with unit + regression + integration tests. Several REST endpoints remain **(verify)** pending live-device validation.
 **Target device:** Teltonika **TCR100** (RutOS), used as an LTE modem
 **Control surface:** RutOS **REST API** (firmware 7.x) — *REST only by design choice*
 
@@ -313,16 +313,19 @@ Additional guards:
 ## 10. Implementation roadmap
 
 1. **Scaffold** *(done)* — workspace, package, single `teltonika` tool with the
-   full operation enum + input schema; handlers return "not implemented".
-2. **REST client** — `lib/src/rest_client.dart`: login, bearer-token cache,
-   re-auth, self-signed TLS, JSON helpers; unit-tested against recorded fixtures.
-3. **Verify endpoints** — confirm the **(verify)** paths/fields against the live
-   TCR100 API for its firmware version; capture sample payloads as fixtures.
-4. **Signal group first** — `signal-status`, `signal-sample`, `serving-cell`
-   (highest value, all read-only, zero risk).
-5. **Mode + WiFi**, then **band/operator**, then **data/failover/reboot**, each
-   with the confirmation gate and read-back.
-6. **Docs & examples** — usage recipes for the workflows in [§7](#7-typical-assistant-workflows).
+   full operation enum + input schema.
+2. **REST client** *(done)* — `lib/src/rutos/rest_client.dart`, built on the
+   shared `mcp_core` package: login, bearer-token cache, single 401 re-auth,
+   self-signed TLS, `/api/<version>` prefix, JSON helpers; unit-tested via an
+   in-memory fake HTTP client and recorded fixtures.
+3. **Verify endpoints** *(pending)* — confirm the **(verify)** paths/fields
+   against the live TCR100 API for its firmware version; replace the
+   representative `test/fixtures/` payloads with real captures.
+4. **Signal group** *(done)* — `signal-status`, `signal-sample`, `serving-cell`.
+5. **Mode + WiFi, band/operator, data/failover/reboot, device/diagnostics**
+   *(done)* — each with the confirmation gate and read-back where practical.
+6. **Docs & tests** *(done)* — unit, golden-regression and integration suites;
+   design doc, READMEs and CHANGELOGs updated.
 
 ---
 
