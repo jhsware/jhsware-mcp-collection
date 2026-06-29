@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:mcp_dart/mcp_dart.dart';
 import 'package:netquality_mcp/netquality_mcp.dart';
 import 'package:test/test.dart';
@@ -31,6 +33,7 @@ void main() {
         properties.keys,
         containsAll(<String>[
           'operation',
+          // spot
           'samples',
           'interval_ms',
           'target',
@@ -40,9 +43,12 @@ void main() {
           'skip_speed',
           'download_bytes',
           'upload_bytes',
-          'throughput',
-          'duration_minutes',
-          'interval_seconds',
+          // stability
+          'duration',
+          'interval',
+          'probes',
+          'include_throughput',
+          'label',
           'session_id',
           'cursor',
         ]),
@@ -62,18 +68,17 @@ void main() {
       expect(_text(result), contains('operation parameter is required'));
     });
 
-    test('the stability operations are still placeholders', () async {
-      const stability = <String>[
-        'stability-start',
-        'stability-status',
-        'stability-stop',
-        'stability-list',
-      ];
-      for (final op in stability) {
-        final result =
-            await buildNetQualityRouter().dispatch({'operation': op});
-        expect(_text(result), contains('not implemented yet'), reason: op);
-      }
+    test('stability-status for an unknown session is actionable', () async {
+      final result = await buildNetQualityRouter()
+          .dispatch({'operation': 'stability-status', 'session_id': 'nope'});
+      expect(_text(result), contains('Unknown session'));
+    });
+
+    test('stability-list starts empty (no network)', () async {
+      final result =
+          await buildNetQualityRouter().dispatch({'operation': 'stability-list'});
+      final json = jsonDecode(_text(result)) as Map<String, dynamic>;
+      expect(json['sessions'], isEmpty);
     });
   });
 
