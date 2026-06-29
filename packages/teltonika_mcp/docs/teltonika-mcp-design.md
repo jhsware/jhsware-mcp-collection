@@ -1,7 +1,7 @@
 # Teltonika TCR100 MCP Server — Design
 
 **Package:** `teltonika_mcp` (part of the `mcp-collection` Dart workspace)
-**Status:** Implemented — all 20 operations built on the shared `mcp_core` package and a typed RutOS REST client, with unit + regression + integration tests. Several REST endpoints remain **(verify)** pending live-device validation.
+**Status:** Implemented — all 23 operations built on the shared `mcp_core` package and a typed RutOS REST client, with unit + regression + integration tests. Several REST endpoints remain **(verify)** pending live-device validation.
 **Target device:** Teltonika **TCR100** (RutOS), used as an LTE modem
 **Control surface:** RutOS **REST API** (firmware 7.x) — *REST only by design choice*
 
@@ -255,6 +255,21 @@ nix-infra-machine `journalctl` tool is the design reference); see
 [§8](#8-safety--confirmation-model) for the read-only filter-safety model. The
 RutOS log endpoint/fields are **(verify)**.
 
+### 5.7 Verification / read-back status
+
+| Operation | Method · Endpoint | Params | Returns |
+| --- | --- | --- | --- |
+| `modem-status` | `GET /modems/status` → first modem **(verify)** | — | SIM / registration / connection state, network type, operator + state, APN, assigned WAN IP, data-session uptime. IMEI/ICCID/IMSI **redacted**. The read-back for `set-operator` / `set-band` |
+| `antenna-status` | `GET /modems/status` (per-antenna RSRP) **(verify)** | — | per-antenna main/aux RSRP with delta + balance and quality ratings; falls back to overall RSRP/SINR when per-antenna fields aren't exposed. For verifying the external-antenna aim/connection |
+| `uplink-status` | `GET /interfaces/status` (or `/internet/status`) **(verify)** | — | active uplink interface, connection state, WAN IP, gateway, DNS, uptime, default route, rx/tx counters. The read-back for `set-connection-mode` / `reboot`; complements `failover-status` |
+
+These three are **read-only** and exist so the assistant can confirm the effect
+of a disruptive change (the [§8](#8-safety--confirmation-model) read-back
+model): after `set-operator`/`set-band` check `modem-status` (and
+`antenna-status` for aim), and after `set-connection-mode`/`reboot` check
+`uplink-status`. They reuse the [§6](#6-signal-quality-reference) signal-quality
+ratings where relevant; all endpoints/fields are **(verify)**.
+
 ---
 
 ## 6. Signal quality reference
@@ -305,7 +320,10 @@ Additional guards:
 
 - **Single-flight** per device; mutating calls are serialised.
 - **Read-back** after a mutation where practical (e.g. `set-band` re-reads
-  `band-status`) so the result reflects the device's actual new state.
+  `band-status`) so the result reflects the device's actual new state. The
+  read-only verification ops ([§5.7](#57-verification--read-back-status)) give a
+  focused confirmation: after `set-operator`/`set-band` check `modem-status` /
+  `antenna-status`; after `set-connection-mode`/`reboot` check `uplink-status`.
 - **No destructive config wipes** in scope (no factory reset / no firmware flash
   via this server in v1).
 - **Read-only, bounded diagnostics.** `system-log` is non-disruptive and never

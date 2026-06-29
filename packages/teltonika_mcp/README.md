@@ -3,7 +3,7 @@
 An MCP server for managing and optimising a **Teltonika TCR100** LTE router
 through the **RutOS REST API**.
 
-> **Status: implemented.** All 20 operations are implemented on top of the shared
+> **Status: implemented.** All 23 operations are implemented on top of the shared
 > [`mcp_core`](../mcp_core) package and a typed RutOS REST client, covered by
 > unit, golden-regression and integration tests. Several REST endpoint paths are
 > still marked **(verify)** in the design doc and should be validated against a
@@ -30,6 +30,7 @@ A single `teltonika` tool dispatches on an `operation` enum:
 - **Data, failover & recovery** — `data-usage`, `set-data-limit`, `failover-status`, `set-ping-reboot`, `reboot`
 - **Device & diagnostics** — `device-status`, `firmware-status`, `ping`
 - **System log** — `system-log` (read-only, batched & paginated; lines/severity/since/until/grep/cursor)
+- **Verification / read-back** — `modem-status`, `antenna-status`, `uplink-status` (read-only; confirm the effect of disruptive changes)
 
 Operations that disrupt the live connection (`set-band`, `set-operator`,
 `scan-operators`, `set-connection-mode`, `reboot`) require `confirm: true`.
@@ -65,7 +66,7 @@ dart test -x integration  # everything except the e2e suite
 Per-operation unit tests live in `test/operations/<group>_test.dart` (mocked
 client); golden regression tests in `test/operations/<group>_regression_test.dart`
 assert `test/golden/*.json` against the recorded `test/fixtures/*.json`; and
-`test/integration/full_dispatch_test.dart` exercises all 20 operations. To update
+`test/integration/full_dispatch_test.dart` exercises all 23 operations. To update
 a golden after an intentional output change, re-run the regression test, review
 the diff, and edit the matching `test/golden/<name>.json`.
 
