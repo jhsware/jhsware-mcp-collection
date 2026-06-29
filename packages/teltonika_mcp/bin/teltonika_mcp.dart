@@ -1,15 +1,26 @@
 import 'dart:io';
 
-import 'package:mcp_dart/mcp_dart.dart';
-
+import 'package:mcp_core/mcp_core.dart';
 import 'package:teltonika_mcp/teltonika_mcp.dart';
 
-void main(List<String> arguments) async {
-  // TODO: parse --host / --username / --password / --insecure-tls (and the
-  // TELTONIKA_* environment variables) and pass the router connection settings
-  // into createTeltonikaServer(). See docs/teltonika-mcp-design.md.
-  final server = createTeltonikaServer();
-  final transport = StdioServerTransport();
-  await server.connect(transport);
-  stderr.writeln('Teltonika MCP server running on stdio');
+Future<void> main(List<String> arguments) async {
+  final ServerConfig config;
+  try {
+    config = ServerConfig.parse(arguments, env: Platform.environment);
+  } on FormatException catch (error) {
+    stderr.writeln('Configuration error: ${error.message}');
+    stderr.writeln(
+      'Provide --host, --username and --password (or the TELTONIKA_HOST, '
+      'TELTONIKA_USERNAME and TELTONIKA_PASSWORD environment variables). '
+      'Optional: --insecure-tls, --api-version.',
+    );
+    exitCode = 64; // EX_USAGE
+    return;
+  }
+
+  final server = createTeltonikaServer(config);
+  await runStdioServer(
+    server,
+    startupMessage: 'Teltonika MCP server running on stdio',
+  );
 }
