@@ -1,0 +1,5 @@
+{
+  "band_selection": "manual",
+  "locked_bands": ["B3", "B7"],
+  "active_band": "B3"
+}

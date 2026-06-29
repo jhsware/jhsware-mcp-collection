@@ -1,0 +1,4 @@
+[
+  { "name": "Telia", "code": "24001", "status": "available" },
+  { "name": "Tele2", "code": "24007", "status": "forbidden" }
+]
