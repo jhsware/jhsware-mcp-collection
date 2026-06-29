@@ -69,16 +69,17 @@ void main() {
       expect(_text(result), contains('disrupts the live system'));
     });
 
-    test('a disruptive operation with confirm reaches the handler', () async {
+    test('a disruptive operation with confirm passes the gate', () async {
       final result = await buildTeltonikaRouter()
           .dispatch({'operation': 'reboot', 'confirm': true});
-      expect(_text(result), contains('not implemented'));
+      expect(_text(result), isNot(contains('disrupts the live system')));
     });
 
-    test('a read-only operation reaches the handler', () async {
+    test('an implemented operation without a connection reports not-configured',
+        () async {
       final result =
           await buildTeltonikaRouter().dispatch({'operation': 'signal-status'});
-      expect(_text(result), contains('not implemented'));
+      expect(_text(result), contains('not configured'));
     });
   });
 

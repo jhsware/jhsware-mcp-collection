@@ -1,30 +1,20 @@
 // Teltonika TCR100 MCP server.
 //
 // Exposes a single `teltonika` tool whose `operation` enum dispatches to RutOS
-// REST API operations, built on the shared `mcp_core` OperationRouter. The
-// operation handlers are not implemented yet — each returns an actionable "not
-// implemented" result that points at the design document. See
-// docs/teltonika-mcp-design.md for the full operation catalogue and the REST
-// endpoint mapping.
+// REST API operations, built on the shared `mcp_core` OperationRouter. Each
+// capability group lives under `operations/`; groups not yet implemented fall
+// back to a "not implemented" placeholder. See docs/teltonika-mcp-design.md for
+// the full operation catalogue and the REST endpoint mapping.
 
 import 'package:mcp_core/mcp_core.dart';
 import 'package:mcp_dart/mcp_dart.dart';
 
-/// Builds the not-yet-implemented handler for [operation].
-OperationHandler _notImplemented(String operation) {
-  return (args) async => textResult(
-        'The "$operation" operation is defined in the teltonika_mcp design but '
-        'is not implemented yet.\n'
-        'See packages/teltonika_mcp/docs/teltonika-mcp-design.md for the REST '
-        'endpoint mapping and the planned behaviour.',
-      );
-}
+import 'operations/handler_support.dart';
+import 'operations/signal.dart';
+import 'rutos/rest_client.dart';
 
-/// The 19 operations exposed by the `teltonika` tool, in registration order.
-///
-/// Handlers are not-implemented placeholders until the RutOS REST client lands;
-/// the schema fragments below mirror the documented parameter surface exactly.
-List<Operation> _buildOperations() {
+/// Builds the 19 operations, binding handlers to [client] where implemented.
+List<Operation> _buildOperations(RutosRestClient? client) {
   Operation op(
     String name,
     String description, {
@@ -36,29 +26,12 @@ List<Operation> _buildOperations() {
         description: description,
         schema: schema,
         disruptive: disruptive,
-        handler: _notImplemented(name),
+        handler: notImplemented(name),
       );
 
   return <Operation>[
-    // Signal & antenna tuning.
-    op('signal-status', 'Show the current LTE signal metrics (RSRP/RSRQ/SINR).'),
-    op(
-      'signal-sample',
-      'Sample signal metrics repeatedly to help aim the external antenna.',
-      schema: {
-        'samples': JsonSchema.integer(
-          description:
-              'Number of signal samples to take (for signal-sample). '
-              'Default: 5.',
-        ),
-        'interval_ms': JsonSchema.integer(
-          description:
-              'Delay between samples in milliseconds (for signal-sample). '
-              'Default: 1000.',
-        ),
-      },
-    ),
-    op('serving-cell', 'Show the current serving cell / tower details.'),
+    // Signal & antenna tuning (implemented).
+    ...signalOperations(client),
     // Band & operator control.
     op('band-status', 'Show the active LTE bands and any current band lock.'),
     op(
@@ -179,11 +152,12 @@ List<Operation> _buildOperations() {
   ];
 }
 
-/// Builds the `teltonika` [OperationRouter] (handlers not implemented yet).
+/// Builds the `teltonika` [OperationRouter], binding handlers to [client].
 ///
 /// Exposed for testing the operation surface and dispatch behaviour without
-/// standing up an [McpServer].
-OperationRouter buildTeltonikaRouter() {
+/// standing up an [McpServer]. With no [client], implemented operations return
+/// an actionable "not configured" result.
+OperationRouter buildTeltonikaRouter({RutosRestClient? client}) {
   return OperationRouter(
     toolName: 'teltonika',
     toolDescription:
@@ -191,32 +165,31 @@ OperationRouter buildTeltonikaRouter() {
         'API. Operations cover LTE signal/antenna tuning, band & operator '
         'control, passthrough/bridge mode and WiFi, data usage, failover and '
         'reboot. Operations that disrupt the live connection require '
-        'confirm: true. NOTE: operation handlers are not implemented yet (see '
-        'the design document).',
-  )..registerAll(_buildOperations());
+        'confirm: true.',
+  )..registerAll(_buildOperations(client));
 }
 
 /// All operation names exposed by the `teltonika` tool, in registration order.
 final List<String> teltonikaOperations =
-    _buildOperations().map((op) => op.name).toList(growable: false);
+    _buildOperations(null).map((op) => op.name).toList(growable: false);
 
 /// Operations that disrupt the live connection and therefore require
 /// `confirm: true`.
-final List<String> disruptiveOperations = _buildOperations()
+final List<String> disruptiveOperations = _buildOperations(null)
     .where((op) => op.disruptive)
     .map((op) => op.name)
     .toList(growable: false);
 
 /// Creates and configures the Teltonika MCP server.
 ///
-/// [config] carries the router connection settings; it is accepted now so the
-/// `bin/` entry point can pass it, and will be threaded into the RutOS REST
-/// client and operation handlers in a later iteration. For now every operation
-/// returns an actionable "not implemented" result.
+/// When [config] is provided a [RutosRestClient] is built from it and bound to
+/// the implemented operation handlers; without it the tool still lists its
+/// operations but implemented handlers report that no connection is configured.
 McpServer createTeltonikaServer([ServerConfig? config]) {
+  final client = config == null ? null : RutosRestClient(config: config);
   final server = McpServer(
     Implementation(name: 'teltonika-mcp', version: '0.1.0'),
   );
-  buildTeltonikaRouter().registerOn(server);
+  buildTeltonikaRouter(client: client).registerOn(server);
   return server;
 }
