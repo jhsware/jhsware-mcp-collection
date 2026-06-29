@@ -1,0 +1,341 @@
+# Teltonika TCR100 MCP Server — Design
+
+**Package:** `teltonika_mcp` (part of the `mcp-collection` Dart workspace)
+**Status:** Design — implementation scaffolded, operation handlers pending
+**Target device:** Teltonika **TCR100** (RutOS), used as an LTE modem
+**Control surface:** RutOS **REST API** (firmware 7.x) — *REST only by design choice*
+
+---
+
+## 1. Purpose
+
+Provide a Model Context Protocol (MCP) server that lets an assistant **monitor,
+manage and optimise** a Teltonika TCR100 that serves as the internet uplink for
+a home/office network. The emphasis is on the things that actually matter for
+this deployment:
+
+1. **LTE signal & antenna tuning** — read live signal metrics so the external
+   antenna can be aimed and the install validated.
+2. **Band & operator control** — lock LTE bands / choose an operator for a more
+   stable or faster connection.
+3. **Passthrough/bridge mode & WiFi** — manage how the public IP is handed to
+   the downstream UniFi router, and keep the on-board WiFi configurable.
+4. **Data usage, failover & recovery** — track mobile data, configure
+   auto-recovery (ping-reboot), and reboot the device remotely.
+
+The server is read-mostly: status/inspection operations are always safe, and the
+small number of operations that disrupt connectivity are gated behind an explicit
+confirmation flag (see [§8](#8-safety--confirmation-model)).
+
+---
+
+## 2. Target setup and topology
+
+```
+            ┌──────────────┐        passthrough / bridge          ┌──────────────┐
+  LTE  )))  │  TCR100      │  ───────────────────────────────▶    │  UniFi       │  ───▶  LAN / WiFi
+ antenna    │  (RutOS)     │   public IP handed to UniFi WAN       │  router/GW   │        clients
+            │  modem+WiFi  │                                       │  (NAT/route) │
+            └──────┬───────┘                                       └──────────────┘
+                   │ LAN mgmt IP (e.g. 192.168.1.1)
+                   ▼
+            teltonika_mcp  ──── HTTPS REST ────▶ TCR100 /api
+            (MCP server reaches the router on its LAN-side management IP)
+```
+
+The TCR100 is a compact consumer LTE (Cat-class) router running RutOS with
+802.11ac WiFi. In this deployment it is used as a **modem**: an external LTE
+antenna is attached, and the cellular uplink is forwarded to a **UniFi** router
+that performs NAT/routing for the LAN.
+
+### 2.1 "Bridge" vs "Passthrough" — an important clarification
+
+RutOS offers three mobile **connection modes**. The user's description — *"bridge
+mode, but it still works as a router when WiFi is on"* — actually corresponds to
+**Passthrough**, not full Bridge:
+
+| Mode | Public IP given to UniFi | Router keeps its own services (WiFi, firewall, WebUI/API on LAN) | Typical use |
+| --- | --- | --- | --- |
+| **NAT** | No (UniFi gets a private IP, double-NAT) | Yes | Simple, but double-NAT |
+| **Passthrough** | Yes (to a chosen MAC via DHCP) | **Yes** — WiFi & router services stay up | **This deployment** |
+| **Bridge** | Yes (modem bridged to LAN) | No — most router features incl. WiFi are disabled | Pure modem |
+
+Because WiFi continues to work, the device is in **Passthrough**. This matters
+for the MCP for two reasons:
+
+- The MCP must reach the router on its **LAN management IP** (e.g. `192.168.1.1`),
+  since in passthrough/bridge the mobile/WAN interface no longer holds a usable
+  management address. The MCP host therefore needs a route to that LAN IP (for
+  example a static route on the UniFi side, or a dedicated management link).
+- `set-connection-mode` must distinguish the three modes and, for
+  passthrough/bridge, accept the **target MAC** (the UniFi router's WAN MAC) that
+  should receive the public IP.
+
+---
+
+## 3. The RutOS REST API (firmware 7.x)
+
+The TCR100 exposes a RESTful HTTP API on the device itself. Key properties used
+by this design:
+
+- **Transport:** HTTPS to the router, e.g. `https://<router>/api/...`. The
+  router uses a **self-signed certificate**, so the client needs an
+  "allow self-signed / pin certificate" option.
+- **Verbs & format:** standard `GET`/`POST`/`PUT`/`DELETE` with JSON bodies and
+  JSON responses.
+- **Versioning:** endpoints may be prefixed with `/api/v1/…` to pin a version
+  (e.g. `/api/v1/system/device/status`). The MCP pins a version it has been
+  tested against.
+- **Resource shape:** most functional areas expose a `…/status` resource
+  (runtime, read-only) and a `…/config` resource (UCI-backed settings,
+  read/write). Mutating a `…/config` resource applies the change on success;
+  some changes trigger a service reload and a brief disruption.
+
+### 3.1 Authentication & token lifecycle
+
+```
+POST /api/login            { "username": "...", "password": "..." }
+  → 200 { "success": true, "data": { "token": "<JWT>", "expires": 299, ... } }
+```
+
+- The returned **token** is sent on every subsequent request as
+  `Authorization: Bearer <token>`.
+- The token **expires after ~5 minutes (300 s)**. After expiry the API returns
+  an auth error and the client must log in again.
+- `POST /api/logout` invalidates the token; `GET /api/session/status` reports
+  session validity.
+
+**MCP handling:** the server authenticates lazily on first use, caches the token
+together with its expiry, refreshes ~30 s before expiry, and transparently
+re-authenticates on a `401`/expired response (one retry). Requests are
+serialised per device to avoid racing the short-lived session.
+
+### 3.2 Error model
+
+REST errors carry an HTTP status plus a JSON error body. The MCP maps these to
+**actionable** tool results (problem + suggestion), mirroring the style used by
+the other servers in this workspace, e.g. *"Authentication failed — check
+`TELTONIKA_PASSWORD`, or whether the account is locked after repeated failures."*
+
+> **Verification note.** Teltonika's developer portal
+> (`https://developers.teltonika-networks.com`) is a JavaScript single-page app
+> and is **device- and firmware-versioned**. The authentication flow, the
+> `/api/v1` prefix and `…/status` vs `…/config` model are confirmed; **exact
+> sub-paths and JSON field names below should be validated against the live
+> device** (its own `https://<router>/api` reference / OpenAPI for the installed
+> firmware) before the handlers are implemented. Endpoints that are not yet
+> verified against the device are marked **(verify)**.
+
+---
+
+## 4. MCP server architecture
+
+Following the convention of the other servers in this workspace (and
+`jhsware-code`'s `apple_mail_mcp`), the server exposes **one tool** with an
+`operation` enum that dispatches to per-operation handlers.
+
+```
+bin/teltonika_mcp.dart      stdio entry point; parses connection settings
+lib/teltonika_mcp.dart      public library (exports createTeltonikaServer)
+lib/src/server.dart         McpServer + `teltonika` tool + operation dispatch
+lib/src/rest_client.dart    RutOS REST client: login, token cache, request/retry, TLS
+lib/src/operations/…        one file per capability group (signal, band, mode, data…)
+lib/src/model/…             typed parsing of status/config payloads
+```
+
+- **Single tool, `operation` enum.** One `teltonika` tool keeps the surface
+  small and self-describing; each operation declares only the parameters it uses.
+- **REST client.** Owns the base URL, credentials, TLS policy and the token
+  cache; exposes `get/post/put` helpers that inject the bearer token and handle
+  re-auth.
+- **Typed models.** Status payloads are parsed into small Dart models so output
+  is normalised (e.g. consistent signal units) regardless of firmware quirks.
+- **Stateless operations.** Each call is independent; no long-lived background
+  sessions are required (unlike the email server's batched jobs), though
+  `signal-sample` performs a short bounded poll loop.
+
+### 4.1 Configuration & credentials
+
+| Setting | CLI flag | Env var | Default | Notes |
+| --- | --- | --- | --- | --- |
+| Router host/IP | `--host` | `TELTONIKA_HOST` | — | LAN-side management IP reachable from the MCP host |
+| Username | `--username` | `TELTONIKA_USERNAME` | `admin` | Prefer a dedicated least-privilege API user |
+| Password | `--password` | `TELTONIKA_PASSWORD` | — | Prefer the env var / a secret store over CLI |
+| Allow self-signed TLS | `--insecure-tls` | `TELTONIKA_INSECURE_TLS` | `false` | Router cert is self-signed; ideally pin it instead |
+| API version | `--api-version` | `TELTONIKA_API_VERSION` | `v1` | Pins the `/api/<version>` prefix |
+
+Credentials are never logged. The recommended deployment uses a **dedicated
+RutOS user** scoped to the needed API groups rather than the primary `admin`
+account.
+
+---
+
+## 5. Operation catalogue
+
+A single `teltonika` tool; `operation` selects the action. Endpoints use the
+`/api/<version>` prefix (omitted below for brevity). **(verify)** marks paths to
+confirm against the device.
+
+### 5.1 Signal & antenna tuning
+
+| Operation | Method · Endpoint | Params | Returns |
+| --- | --- | --- | --- |
+| `signal-status` | `GET /modems/status` → first modem, or `GET /modems/{id}/status` **(verify)** | `modem_id?` | RSSI, RSRP, RSRQ, SINR, network type (e.g. *4G (LTE)*), operator, operator state, connection state, band, cell ID — plus a derived **quality rating** per metric |
+| `signal-sample` | repeated `GET /modems/status` | `samples=5`, `interval_ms=1000` | a short time series of RSRP/RSRQ/SINR/RSSI with min/max/avg — for **live antenna aiming** |
+| `serving-cell` | `GET /modems/{id}/status` (cell fields) **(verify)** | `modem_id?` | serving cell: cell ID, PCI/EARFCN if exposed, TAC/LAC, band, MCC/MNC — for identifying/locking to a tower |
+
+`signal-status` is the workhorse for **antenna optimisation**: it normalises the
+metrics and rates each against the thresholds in [§6](#6-signal-quality-reference)
+so the assistant can say "RSRP is *fair*, try re-aiming" rather than dumping raw
+numbers. `signal-sample` turns this into a feedback loop while the antenna is
+physically adjusted.
+
+### 5.2 Band & operator control
+
+| Operation | Method · Endpoint | Params | Returns / effect |
+| --- | --- | --- | --- |
+| `band-status` | `GET /modems/{id}/config` + `…/status` **(verify)** | `modem_id?` | current band-selection mode (auto/manual), locked bands, and the band currently in use |
+| `set-band` ⚠ | `PUT /modems/{id}/config` (band fields) **(verify)** | `bands="B3,B7,B20"` or `"auto"`, `confirm` | locks the module to the given LTE band(s), or clears the lock |
+| `scan-operators` ⚠ | `GET /modems/{id}/network/operators` (scan) **(verify)** | `modem_id?`, `confirm` | list of visible operators (name, code, status). **Drops the connection** for the duration of the scan |
+| `set-operator` ⚠ | `PUT /modems/{id}/config` (operator fields) **(verify)** | `operator_code` (MCC+MNC) or `"auto"`, `confirm` | sets manual/automatic operator selection |
+
+Band locking is the main **throughput/stability lever** for a fixed antenna:
+once the best-performing band for the install is known, locking to it avoids the
+modem wandering onto a weaker band. All four are connection-affecting and require
+`confirm: true`.
+
+### 5.3 Passthrough / bridge mode & WiFi
+
+| Operation | Method · Endpoint | Params | Returns / effect |
+| --- | --- | --- | --- |
+| `connection-mode-status` | `GET /interfaces/config` / `GET /modems/{id}/config` **(verify)** | — | current mobile mode (NAT / Bridge / Passthrough) and, if set, the target MAC receiving the public IP |
+| `set-connection-mode` ⚠ | `PUT /interfaces/config/{mobile}` **(verify)** | `mode` = `nat`\|`bridge`\|`passthrough`, `mac?`, `confirm` | switches mode; for bridge/passthrough sets the downstream **UniFi WAN MAC**. Re-negotiates the WAN — brief outage |
+| `wifi-status` | `GET /wireless/devices/status`, `GET /wireless/interfaces/config` **(verify)** | — | radios (2.4/5 GHz), SSIDs, enabled state, channel, clients |
+| `set-wifi` | `PUT /wireless/...` **(verify)** | `radio` = `2g`\|`5g`\|`all`, `enabled?`, `ssid?`, `password?` | enable/disable a radio or change SSID/password |
+
+`set-connection-mode` encodes the NAT/Bridge/Passthrough distinction from
+[§2.1](#21-bridge-vs-passthrough--an-important-clarification). `set-wifi` keeps
+the on-board WiFi useful (e.g. a maintenance SSID) even though UniFi serves the
+main WLAN.
+
+### 5.4 Data usage, failover & recovery
+
+| Operation | Method · Endpoint | Params | Returns / effect |
+| --- | --- | --- | --- |
+| `data-usage` | `GET /mobile/...` data usage **(verify)** | `period?` | data sent/received for the current period (and per-SIM totals) |
+| `set-data-limit` | `PUT /mobile/...` data-limit config **(verify)** | `limit_mb`, `warning_percent=80` | monthly cap + warning threshold (`0` disables) |
+| `failover-status` | `GET /internet/status` / mwan **(verify)** | — | uplink/failover state, connection uptime, current default route |
+| `set-ping-reboot` | `PUT /ping_reboot/config` **(verify)** | `host=8.8.8.8`, interval/retries | configures **auto-recovery**: reboot if the link fails health checks |
+| `reboot` ⚠ | `POST /system/actions/reboot` **(verify)** | `confirm` | reboots the device (full outage until it comes back) |
+
+For an LTE-as-primary-uplink install, **`set-ping-reboot` is the key resilience
+feature**: if the modem wedges, the router reboots itself instead of needing a
+manual power-cycle. `data-usage` / `set-data-limit` protect a metered SIM.
+
+### 5.5 Device & diagnostics
+
+| Operation | Method · Endpoint | Params | Returns |
+| --- | --- | --- | --- |
+| `device-status` | `GET /system/device/status` *(confirmed)* | — | model, firmware, serial, uptime, memory/CPU |
+| `firmware-status` | `GET /system/fota/device/status` **(verify)** | — | installed firmware + whether an update is available |
+| `ping` | `POST /...` diagnostics ping **(verify)** | `host=8.8.8.8` | reachability/RTT from the router itself |
+
+---
+
+## 6. Signal quality reference
+
+`signal-status` / `signal-sample` rate each metric so the assistant can give
+plain-language guidance while aiming the antenna. Thresholds below follow common
+LTE guidance and Teltonika's *Mobile Signal Strength Recommendations*; treat the
+boundaries as approximate.
+
+| Metric | Meaning | Excellent | Good | Fair | Poor |
+| --- | --- | --- | --- | --- | --- |
+| **RSRP** (dBm) | reference signal power — primary aiming metric | ≥ −90 | −90 … −105 | −105 … −115 | < −115 |
+| **RSRQ** (dB) | reference signal quality | ≥ −10 | −10 … −15 | −15 … −20 | < −20 |
+| **SINR** (dB) | signal vs interference+noise — best throughput predictor | ≥ 20 | 13 … 20 | 0 … 13 | < 0 |
+| **RSSI** (dBm) | total received power | ≥ −65 | −65 … −75 | −75 … −85 | < −85 |
+
+Aiming workflow the MCP enables: run `signal-sample` while rotating/tilting the
+antenna, watch **RSRP** climb and especially **SINR** improve, then `set-band`
+to lock the band that gave the best stable SINR.
+
+---
+
+## 7. Typical assistant workflows
+
+- **"Is my connection healthy?"** → `device-status` + `signal-status` +
+  `failover-status`, summarised with quality ratings.
+- **"Help me aim the antenna."** → `signal-sample` in a loop; report RSRP/SINR
+  trend and when to stop.
+- **"Make it faster/more stable."** → `band-status` → (optionally
+  `scan-operators`) → `set-band` to the best band (with `confirm`).
+- **"Hand the public IP to my UniFi."** → `connection-mode-status` →
+  `set-connection-mode mode=passthrough mac=<unifi-wan-mac>` (with `confirm`).
+- **"Don't blow my data cap."** → `data-usage` + `set-data-limit`.
+- **"Recover automatically if it drops."** → `set-ping-reboot`.
+
+---
+
+## 8. Safety & confirmation model
+
+Operations are classified as **safe** (read-only / inspection) or **disruptive**
+(affect connectivity or device state). Disruptive operations —
+`set-band`, `set-operator`, `scan-operators`, `set-connection-mode`, `reboot` —
+**require `confirm: true`**; without it the tool returns an actionable error
+explaining the impact and how to proceed. This prevents an assistant from, say,
+rebooting the only uplink or dropping the public-IP handoff to UniFi mid-session.
+
+Additional guards:
+
+- **Single-flight** per device; mutating calls are serialised.
+- **Read-back** after a mutation where practical (e.g. `set-band` re-reads
+  `band-status`) so the result reflects the device's actual new state.
+- **No destructive config wipes** in scope (no factory reset / no firmware flash
+  via this server in v1).
+
+---
+
+## 9. Security considerations
+
+- **Credentials** come from env vars / a secret store, never logged, never echoed
+  in tool output.
+- **Least privilege:** use a dedicated RutOS user limited to the required API
+  groups rather than `admin`.
+- **TLS:** the router's certificate is self-signed; prefer **certificate
+  pinning** over blanket `--insecure-tls`.
+- **Network placement:** because management lives on the router's LAN IP in
+  passthrough/bridge mode, restrict who/what can reach `https://<router>/api`
+  (management VLAN / firewall rule on the UniFi side).
+
+---
+
+## 10. Implementation roadmap
+
+1. **Scaffold** *(done)* — workspace, package, single `teltonika` tool with the
+   full operation enum + input schema; handlers return "not implemented".
+2. **REST client** — `lib/src/rest_client.dart`: login, bearer-token cache,
+   re-auth, self-signed TLS, JSON helpers; unit-tested against recorded fixtures.
+3. **Verify endpoints** — confirm the **(verify)** paths/fields against the live
+   TCR100 API for its firmware version; capture sample payloads as fixtures.
+4. **Signal group first** — `signal-status`, `signal-sample`, `serving-cell`
+   (highest value, all read-only, zero risk).
+5. **Mode + WiFi**, then **band/operator**, then **data/failover/reboot**, each
+   with the confirmation gate and read-back.
+6. **Docs & examples** — usage recipes for the workflows in [§7](#7-typical-assistant-workflows).
+
+---
+
+## 11. References
+
+- Teltonika Networks Web API (developer portal) — https://developers.teltonika-networks.com/ and `/fundamentals`
+- RutOS API overview — https://www.teltonika-networks.com/newsroom/rutos-api-the-key-to-remote-control-and-flexible-customization
+- TCR100 (Teltonika Wiki) — https://wiki.teltonika-networks.com/view/TCR100
+- Monitoring via JSON-RPC (RutOS) — https://wiki.teltonika-networks.com/view/Monitoring_via_JSON-RPC_windows_RutOS
+- Mobile modes (NAT / Bridge / Passthrough) — https://community.teltonika.lt/t/differences-with-mobile-modes-nat-bridge-passthrough/1282
+- IP Passthrough — https://www.teltonika-networks.com/newsroom/ip-passthrough-direct-connectivity-for-teltonika-devices
+- Mobile Signal Strength Recommendations — https://wiki.teltonika-networks.com/view/Mobile_Signal_Strength_Recommendations
+
+> *REST-only by design choice. The JSON-RPC/`ubus` interface (also available on
+> RutOS) is intentionally out of scope here; it remains a fallback if a needed
+> capability is missing from the REST API on this firmware.*
