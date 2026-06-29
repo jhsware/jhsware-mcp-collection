@@ -4,4 +4,9 @@
 /// catalogue mapped to REST endpoints.
 library;
 
-export 'src/server.dart' show createTeltonikaServer, teltonikaOperations;
+export 'src/server.dart'
+    show
+        buildTeltonikaRouter,
+        createTeltonikaServer,
+        disruptiveOperations,
+        teltonikaOperations;
