@@ -1,7 +1,7 @@
 # Teltonika TCR100 MCP Server — Design
 
 **Package:** `teltonika_mcp` (part of the `mcp-collection` Dart workspace)
-**Status:** Implemented — all 19 operations built on the shared `mcp_core` package and a typed RutOS REST client, with unit + regression + integration tests. Several REST endpoints remain **(verify)** pending live-device validation.
+**Status:** Implemented — all 23 operations built on the shared `mcp_core` package and a typed RutOS REST client, with unit + regression + integration tests. Several REST endpoints remain **(verify)** pending live-device validation.
 **Target device:** Teltonika **TCR100** (RutOS), used as an LTE modem
 **Control surface:** RutOS **REST API** (firmware 7.x) — *REST only by design choice*
 
@@ -154,6 +154,17 @@ lib/src/model/…             typed parsing of status/config payloads
   sessions are required (unlike the email server's batched jobs), though
   `signal-sample` performs a short bounded poll loop.
 
+> **One tool, many operations — a deliberate choice.** All capabilities live on
+> the single `teltonika` tool via `mcp_core`'s `OperationRouter`; capability
+> groups return `List<Operation>` merged in `_buildOperations`, so adding an
+> operation never adds a tool. The nix-infra-machine MCP takes the opposite
+> approach (separate `remote-command`, `journalctl`, `systemctl`,
+> `system-stats` tools); that multi-tool layout was **deliberately not adopted**
+> here. Only its journalctl-style batched/paginated output and read-only filter
+> validation were borrowed for `system-log` (see
+> [§5.6](#56-system-log-diagnostics) and [§8](#8-safety--confirmation-model)).
+
+
 ### 4.1 Configuration & credentials
 
 | Setting | CLI flag | Env var | Default | Notes |
@@ -240,6 +251,36 @@ manual power-cycle. `data-usage` / `set-data-limit` protect a metered SIM.
 | `firmware-status` | `GET /system/fota/device/status` **(verify)** | — | installed firmware + whether an update is available |
 | `ping` | `POST /...` diagnostics ping **(verify)** | `host=8.8.8.8` | reachability/RTT from the router itself |
 
+### 5.6 System log (diagnostics)
+
+| Operation | Method · Endpoint | Params | Returns |
+| --- | --- | --- | --- |
+| `system-log` | `GET /system/logs` **(verify)** | `lines=100` (≤1000), `severity?`, `since?`, `until?`, `grep?`, `cursor?`, `newest_first=true` | recent system-log entries `[{timestamp, severity, source, message}]` plus page metadata (`returned`, `truncated`, `next_cursor`) |
+
+`system-log` is **read-only** and the assistant's window into *why* a change
+behaved as it did (e.g. why a band lock dropped the link). Output is **batched
+and paginated** so a noisy log never floods context: `lines` is clamped, long
+messages are truncated, and severity/time/grep filters plus a `cursor` narrow
+and page through history. The filter params mirror `journalctl` (the
+nix-infra-machine `journalctl` tool is the design reference); see
+[§8](#8-safety--confirmation-model) for the read-only filter-safety model. The
+RutOS log endpoint/fields are **(verify)**.
+
+### 5.7 Verification / read-back status
+
+| Operation | Method · Endpoint | Params | Returns |
+| --- | --- | --- | --- |
+| `modem-status` | `GET /modems/status` → first modem **(verify)** | — | SIM / registration / connection state, network type, operator + state, APN, assigned WAN IP, data-session uptime. IMEI/ICCID/IMSI **redacted**. The read-back for `set-operator` / `set-band` |
+| `antenna-status` | `GET /modems/status` (per-antenna RSRP) **(verify)** | — | per-antenna main/aux RSRP with delta + balance and quality ratings; falls back to overall RSRP/SINR when per-antenna fields aren't exposed. For verifying the external-antenna aim/connection |
+| `uplink-status` | `GET /interfaces/status` (or `/internet/status`) **(verify)** | — | active uplink interface, connection state, WAN IP, gateway, DNS, uptime, default route, rx/tx counters. The read-back for `set-connection-mode` / `reboot`; complements `failover-status` |
+
+These three are **read-only** and exist so the assistant can confirm the effect
+of a disruptive change (the [§8](#8-safety--confirmation-model) read-back
+model): after `set-operator`/`set-band` check `modem-status` (and
+`antenna-status` for aim), and after `set-connection-mode`/`reboot` check
+`uplink-status`. They reuse the [§6](#6-signal-quality-reference) signal-quality
+ratings where relevant; all endpoints/fields are **(verify)**.
+
 ---
 
 ## 6. Signal quality reference
@@ -290,9 +331,21 @@ Additional guards:
 
 - **Single-flight** per device; mutating calls are serialised.
 - **Read-back** after a mutation where practical (e.g. `set-band` re-reads
-  `band-status`) so the result reflects the device's actual new state.
+  `band-status`) so the result reflects the device's actual new state. The
+  read-only verification ops ([§5.7](#57-verification--read-back-status)) give a
+  focused confirmation: after `set-operator`/`set-band` check `modem-status` /
+  `antenna-status`; after `set-connection-mode`/`reboot` check `uplink-status`.
 - **No destructive config wipes** in scope (no factory reset / no firmware flash
   via this server in v1).
+- **Read-only, bounded diagnostics.** `system-log` is non-disruptive and never
+  mutates journal state. Its output is **batched/paginated** via the shared
+  `mcp_core` pagination helpers (line clamp, per-message truncation, cursor
+  paging) so a large log can't flood the assistant's context, and its `grep`
+  filter is **injection-validated** by `mcp_core`'s `validateFilter` (rejecting
+  command chaining, shell expansion and `..`). This mirrors the read-only
+  command validator and output batching of the nix-infra-machine `journalctl`
+  tool.
+
 
 ---
 

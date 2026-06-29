@@ -8,10 +8,10 @@ String _text(CallToolResult result) =>
 
 void main() {
   group('teltonika operation surface', () {
-    test('exposes all 19 operations in order', () {
-      expect(teltonikaOperations, hasLength(19));
+    test('exposes all 23 operations in order', () {
+      expect(teltonikaOperations, hasLength(23));
       expect(teltonikaOperations.first, 'signal-status');
-      expect(teltonikaOperations.last, 'ping');
+      expect(teltonikaOperations.last, 'uplink-status');
       expect(
         teltonikaOperations,
         containsAll(<String>[
@@ -20,7 +20,8 @@ void main() {
           'connection-mode-status', 'set-connection-mode', 'wifi-status',
           'set-wifi', 'data-usage', 'set-data-limit', 'failover-status',
           'set-ping-reboot', 'reboot', 'device-status', 'firmware-status',
-          'ping',
+          'ping', 'system-log',
+          'modem-status', 'antenna-status', 'uplink-status',
         ]),
       );
     });
@@ -46,8 +47,24 @@ void main() {
           'operation', 'samples', 'interval_ms', 'bands', 'operator_code',
           'mode', 'mac', 'radio', 'enabled', 'ssid', 'password', 'limit_mb',
           'warning_percent', 'host', 'confirm',
+          // system-log parameters, merged into the single tool's schema.
+          'lines', 'severity', 'since', 'until', 'grep', 'cursor',
+          'newest_first',
         ]),
       );
+    });
+
+    test('the four new read-only operations are merged in, not confirm-gated',
+        () {
+      for (final op in <String>[
+        'system-log',
+        'modem-status',
+        'antenna-status',
+        'uplink-status',
+      ]) {
+        expect(teltonikaOperations, contains(op), reason: op);
+        expect(disruptiveOperations, isNot(contains(op)), reason: op);
+      }
     });
   });
 

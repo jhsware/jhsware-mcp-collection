@@ -1,0 +1,14 @@
+{
+  "sim_state": "inserted",
+  "registration": "registered (home)",
+  "connstate": "connected",
+  "conntype": "4G (LTE)",
+  "operator": "Telia",
+  "opstate": "registered",
+  "apn": "online.telia.se",
+  "wan_ip": "100.64.12.34",
+  "session_uptime": 36000,
+  "imei": "350000000000001",
+  "iccid": "8946000000000000001",
+  "imsi": "240010000000001"
+}

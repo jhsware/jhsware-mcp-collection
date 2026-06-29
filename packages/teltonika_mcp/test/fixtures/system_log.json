@@ -1,0 +1,22 @@
+{
+  "data": [
+    {
+      "timestamp": "2026-06-29T12:00:00Z",
+      "severity": 6,
+      "source": "kernel",
+      "message": "wan link up"
+    },
+    {
+      "timestamp": "2026-06-29T12:01:00Z",
+      "severity": 3,
+      "source": "mobifd",
+      "message": "mobile connection dropped"
+    },
+    {
+      "timestamp": "2026-06-29T12:02:00Z",
+      "severity": 4,
+      "source": "netifd",
+      "message": "band lock changed to B3"
+    }
+  ]
+}

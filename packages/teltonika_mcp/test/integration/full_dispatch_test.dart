@@ -30,6 +30,8 @@ RutosRestClient _server() {
   final device = _fx('device_status');
   final firmware = _fx('firmware_status');
   final ping = _fx('ping');
+  final systemLog = _fx('system_log');
+  final uplink = _fx('uplink_status');
 
   FakeResponse list(Object item) =>
       FakeResponse.json(200, data: {
@@ -75,6 +77,10 @@ RutosRestClient _server() {
         return list(firmware);
       case '/api/v1/diagnostics/ping':
         return list(ping);
+      case '/api/v1/system/logs':
+        return FakeResponse.json(200, data: systemLog);
+      case '/api/v1/interfaces/status':
+        return list(uplink);
     }
     return FakeResponse(404, body: 'unexpected ${request.method} $path');
   });
@@ -114,6 +120,10 @@ const Map<String, Map<String, dynamic>> _happyPath = {
   'device-status': {},
   'firmware-status': {},
   'ping': {},
+  'system-log': {},
+  'modem-status': {},
+  'antenna-status': {},
+  'uplink-status': {},
 };
 
 void main() {
