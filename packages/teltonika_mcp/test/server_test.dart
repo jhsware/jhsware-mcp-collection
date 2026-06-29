@@ -8,20 +8,37 @@ String _text(CallToolResult result) =>
 
 void main() {
   group('teltonika operation surface', () {
-    test('exposes all 23 operations in order', () {
-      expect(teltonikaOperations, hasLength(23));
+    test('exposes all 24 operations in order', () {
+      expect(teltonikaOperations, hasLength(24));
       expect(teltonikaOperations.first, 'signal-status');
-      expect(teltonikaOperations.last, 'uplink-status');
+      expect(teltonikaOperations.last, 'save-state');
       expect(
         teltonikaOperations,
         containsAll(<String>[
-          'signal-status', 'signal-sample', 'serving-cell',
-          'band-status', 'set-band', 'scan-operators', 'set-operator',
-          'connection-mode-status', 'set-connection-mode', 'wifi-status',
-          'set-wifi', 'data-usage', 'set-data-limit', 'failover-status',
-          'set-ping-reboot', 'reboot', 'device-status', 'firmware-status',
-          'ping', 'system-log',
-          'modem-status', 'antenna-status', 'uplink-status',
+          'signal-status',
+          'signal-sample',
+          'serving-cell',
+          'band-status',
+          'set-band',
+          'scan-operators',
+          'set-operator',
+          'connection-mode-status',
+          'set-connection-mode',
+          'wifi-status',
+          'set-wifi',
+          'data-usage',
+          'set-data-limit',
+          'failover-status',
+          'set-ping-reboot',
+          'reboot',
+          'device-status',
+          'firmware-status',
+          'ping',
+          'system-log',
+          'modem-status',
+          'antenna-status',
+          'uplink-status',
+          'save-state',
         ]),
       );
     });
@@ -50,28 +67,33 @@ void main() {
           // system-log parameters, merged into the single tool's schema.
           'lines', 'severity', 'since', 'until', 'grep', 'cursor',
           'newest_first',
+          // save-state parameters.
+          'path', 'sections', 'overwrite', 'label',
         ]),
       );
     });
 
-    test('the four new read-only operations are merged in, not confirm-gated',
-        () {
-      for (final op in <String>[
-        'system-log',
-        'modem-status',
-        'antenna-status',
-        'uplink-status',
-      ]) {
-        expect(teltonikaOperations, contains(op), reason: op);
-        expect(disruptiveOperations, isNot(contains(op)), reason: op);
-      }
-    });
+    test(
+      'the four new read-only operations are merged in, not confirm-gated',
+      () {
+        for (final op in <String>[
+          'system-log',
+          'modem-status',
+          'antenna-status',
+          'uplink-status',
+        ]) {
+          expect(teltonikaOperations, contains(op), reason: op);
+          expect(disruptiveOperations, isNot(contains(op)), reason: op);
+        }
+      },
+    );
   });
 
   group('teltonika dispatch', () {
     test('an unknown operation returns an actionable error', () async {
-      final result =
-          await buildTeltonikaRouter().dispatch({'operation': 'frobnicate'});
+      final result = await buildTeltonikaRouter().dispatch({
+        'operation': 'frobnicate',
+      });
       expect(_text(result), contains('Unknown operation "frobnicate"'));
     });
 
@@ -81,23 +103,29 @@ void main() {
     });
 
     test('a disruptive operation without confirm is gated', () async {
-      final result =
-          await buildTeltonikaRouter().dispatch({'operation': 'reboot'});
+      final result = await buildTeltonikaRouter().dispatch({
+        'operation': 'reboot',
+      });
       expect(_text(result), contains('disrupts the live system'));
     });
 
     test('a disruptive operation with confirm passes the gate', () async {
-      final result = await buildTeltonikaRouter()
-          .dispatch({'operation': 'reboot', 'confirm': true});
+      final result = await buildTeltonikaRouter().dispatch({
+        'operation': 'reboot',
+        'confirm': true,
+      });
       expect(_text(result), isNot(contains('disrupts the live system')));
     });
 
-    test('an implemented operation without a connection reports not-configured',
-        () async {
-      final result =
-          await buildTeltonikaRouter().dispatch({'operation': 'signal-status'});
-      expect(_text(result), contains('not configured'));
-    });
+    test(
+      'an implemented operation without a connection reports not-configured',
+      () async {
+        final result = await buildTeltonikaRouter().dispatch({
+          'operation': 'signal-status',
+        });
+        expect(_text(result), contains('not configured'));
+      },
+    );
   });
 
   group('teltonika server', () {

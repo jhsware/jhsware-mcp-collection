@@ -33,18 +33,23 @@ RutosRestClient _server() {
   final systemLog = _fx('system_log');
   final uplink = _fx('uplink_status');
 
-  FakeResponse list(Object item) =>
-      FakeResponse.json(200, data: {
-        'data': [item],
-      });
+  FakeResponse list(Object item) => FakeResponse.json(
+    200,
+    data: {
+      'data': [item],
+    },
+  );
   final ok = FakeResponse.json(200, data: {'success': true});
 
   final fake = FakeHttpClient.handler((request) {
     final path = request.url.path;
     if (path == '/api/login') {
-      return FakeResponse.json(200, data: {
-        'data': {'token': 't', 'expires': 299},
-      });
+      return FakeResponse.json(
+        200,
+        data: {
+          'data': {'token': 't', 'expires': 299},
+        },
+      );
     }
     switch (path) {
       case '/api/v1/modems/status':
@@ -95,8 +100,11 @@ RutosRestClient _server() {
 Future<CallToolResult> _dispatch(Map<String, dynamic> args) =>
     buildTeltonikaRouter(client: _server()).dispatch(args);
 
-/// Valid arguments for the happy path of every operation.
-const Map<String, Map<String, dynamic>> _happyPath = {
+/// Valid arguments for the happy path of every device-backed operation.
+///
+/// `save-state` needs a writable target directory, so its entry is added at
+/// runtime in [main] (see `happyPath`).
+const Map<String, Map<String, dynamic>> _baseHappyPath = {
   'signal-status': {},
   'signal-sample': {'samples': 1, 'interval_ms': 0},
   'serving-cell': {},
@@ -127,8 +135,19 @@ const Map<String, Map<String, dynamic>> _happyPath = {
 };
 
 void main() {
+  final backupDir = Directory.systemTemp.createTempSync('teltonika_dispatch_');
+  tearDownAll(() {
+    if (backupDir.existsSync()) backupDir.deleteSync(recursive: true);
+  });
+
+  // The full happy-path map, including the filesystem-backed `save-state`.
+  final happyPath = <String, Map<String, dynamic>>{
+    ..._baseHappyPath,
+    'save-state': {'path': '${backupDir.path}/backup', 'overwrite': true},
+  };
+
   test('every operation has a happy-path entry', () {
-    expect(_happyPath.keys.toSet(), teltonikaOperations.toSet());
+    expect(happyPath.keys.toSet(), teltonikaOperations.toSet());
   });
 
   group('happy path', () {
@@ -136,11 +155,14 @@ void main() {
       test('$operation succeeds against the mock server', () async {
         final args = <String, dynamic>{
           'operation': operation,
-          ...?_happyPath[operation],
+          ...?happyPath[operation],
         };
         final result = await _dispatch(args);
-        expect(_text(result), isNot(startsWith('Error:')),
-            reason: '$operation returned an error: ${_text(result)}');
+        expect(
+          _text(result),
+          isNot(startsWith('Error:')),
+          reason: '$operation returned an error: ${_text(result)}',
+        );
         expect(_text(result), isNot(contains('not implemented')));
         expect(_text(result), isNot(contains('not configured')));
       });
@@ -152,7 +174,7 @@ void main() {
       test('$operation without confirm is gated', () async {
         final args = <String, dynamic>{
           'operation': operation,
-          ...?_happyPath[operation],
+          ...?happyPath[operation],
         }..remove('confirm');
         final result = await _dispatch(args);
         expect(_text(result), contains('disrupts the live system'));
@@ -162,20 +184,26 @@ void main() {
 
   group('error paths', () {
     test('set-band requires bands', () async {
-      final result =
-          await _dispatch({'operation': 'set-band', 'confirm': true});
+      final result = await _dispatch({
+        'operation': 'set-band',
+        'confirm': true,
+      });
       expect(_text(result), contains('required'));
     });
 
     test('set-operator requires operator_code', () async {
-      final result =
-          await _dispatch({'operation': 'set-operator', 'confirm': true});
+      final result = await _dispatch({
+        'operation': 'set-operator',
+        'confirm': true,
+      });
       expect(_text(result), contains('required'));
     });
 
     test('set-connection-mode requires a mode', () async {
-      final result = await _dispatch(
-          {'operation': 'set-connection-mode', 'confirm': true});
+      final result = await _dispatch({
+        'operation': 'set-connection-mode',
+        'confirm': true,
+      });
       expect(_text(result), contains('required'));
     });
 
@@ -187,6 +215,11 @@ void main() {
     test('set-data-limit requires limit_mb', () async {
       final result = await _dispatch({'operation': 'set-data-limit'});
       expect(_text(result), contains('required'));
+    });
+
+    test('save-state requires a path', () async {
+      final result = await _dispatch({'operation': 'save-state'});
+      expect(_text(result), contains('path'));
     });
 
     test('an unknown operation is rejected', () async {

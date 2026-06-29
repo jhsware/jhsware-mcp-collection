@@ -1,0 +1,10 @@
+data:
+  -
+    ".name": system
+    hostname: TCR100
+    log_size: "64"
+    timezone: UTC
+  -
+    ".name": admin
+    password: "$6$Xy9Salt$3Jq0abcdefghIJKLMNopqrstUVWXyz0123456789hashtail/"
+    username: admin

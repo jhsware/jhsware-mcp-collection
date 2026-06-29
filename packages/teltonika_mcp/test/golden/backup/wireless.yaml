@@ -1,0 +1,15 @@
+data:
+  -
+    ".name": radio0
+    channel: auto
+    disabled: "0"
+    encryption: psk2
+    ssid: TCR-Home
+    wpa_psk: "ENC[v1:CQkJCQkJCQkJCQkJnnnZlox2J8GHYzz+Tl3/7aYDj97G/YXI1DmVqk4P3g==]"
+  -
+    ".name": radio1
+    channel: "36"
+    disabled: "1"
+    encryption: psk2
+    key: "ENC[v1:CQkJCQkJCQkJCQkJij/fl8tya9qbP2vgDN0Xc5E/VZvu9nGOSto5Pw==]"
+    ssid: TCR-Guest
