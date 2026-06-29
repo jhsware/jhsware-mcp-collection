@@ -13,6 +13,7 @@ library;
 export 'src/json_http_client.dart';
 export 'src/logging.dart';
 export 'src/operation_router.dart';
+export 'src/pagination.dart';
 export 'src/server_config.dart';
 export 'src/stdio_bootstrap.dart';
 export 'src/token_session.dart';
