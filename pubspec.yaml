@@ -11,6 +11,7 @@ environment:
 workspace:
   - packages/mcp_core
   - packages/teltonika_mcp
+  - packages/netquality_mcp
   - packages/unifi_mcp
 
 dependencies:
@@ -18,6 +19,8 @@ dependencies:
     path: packages/mcp_core
   teltonika_mcp:
     path: packages/teltonika_mcp
+  netquality_mcp:
+    path: packages/netquality_mcp
   unifi_mcp:
     path: packages/unifi_mcp
   args: ^2.6.0

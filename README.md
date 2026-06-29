@@ -15,6 +15,7 @@ can be built and run on its own.
 | Package | Status | Description |
 | --- | --- | --- |
 | [`teltonika_mcp`](packages/teltonika_mcp) | Design + scaffold | Manage and optimise a Teltonika **TCR100** LTE router (used as a modem with an external LTE antenna, in passthrough/bridge mode) via the RutOS REST API. |
+| [`netquality_mcp`](packages/netquality_mcp) | Scaffold | Measure internet connectivity **quality and stability** (latency, jitter, loss, DNS, throughput) against zero-setup public endpoints — a quick spot-check mode and a long-running stability monitor. |
 | [`unifi_mcp`](packages/unifi_mcp) | Placeholder | Manage a UniFi network downstream of the TCR100 (future work). |
 
 ## Repository layout
@@ -25,11 +26,13 @@ mcp-collection/
 ├─ README.md               # this file
 ├─ CHANGELOG.md
 └─ packages/
+   ├─ mcp_core/            # shared building blocks
    ├─ teltonika_mcp/
    │  ├─ bin/              # stdio entry point
    │  ├─ lib/              # server + operations
    │  ├─ docs/             # design documents
    │  └─ pubspec.yaml
+   ├─ netquality_mcp/      # connectivity quality / stability probes
    └─ unifi_mcp/
       └─ …                 # placeholder
 ```
@@ -56,11 +59,15 @@ Each MCP server speaks the MCP stdio transport and is launched by its host
 dart run teltonika_mcp --host 192.168.1.1 --username admin
 # (credentials may also be supplied via environment variables — see the
 #  package README and design document)
+
+dart run netquality_mcp
+# (no configuration required; optional --download-url/--doh/--latency-target/…)
 ```
 
 ## Design documents
 
 - `teltonika_mcp`: [packages/teltonika_mcp/docs/teltonika-mcp-design.md](packages/teltonika_mcp/docs/teltonika-mcp-design.md)
+- `netquality_mcp`: [packages/netquality_mcp/docs/netquality-mcp-design.md](packages/netquality_mcp/docs/netquality-mcp-design.md)
 
 ## License
 
