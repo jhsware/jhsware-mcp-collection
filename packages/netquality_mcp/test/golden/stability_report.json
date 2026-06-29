@@ -1,0 +1,62 @@
+{
+  "operation": "stability-stop",
+  "session_id": "sess-1",
+  "label": null,
+  "state": "finished",
+  "started_at": "2000-01-01T00:00:00.000",
+  "elapsed_seconds": 120,
+  "ticks": 8,
+  "latency": {
+    "samples": 5,
+    "loss_percent": 37.5,
+    "stats": {
+      "count": 5,
+      "min": 20.0,
+      "max": 20.0,
+      "avg": 20.0,
+      "p50": 20.0,
+      "p95": 20.0,
+      "stddev": 0.0,
+      "jitter": 0.0
+    }
+  },
+  "dns": {
+    "queries": 8,
+    "failure_percent": 0.0
+  },
+  "throughput_mbps": null,
+  "incidents": [
+    {
+      "id": 1,
+      "type": "loss-spike",
+      "started_at": "2000-01-01T00:00:30.000",
+      "ended_at": "2000-01-01T00:00:45.000",
+      "ongoing": false,
+      "severity": 1,
+      "detail": "loss"
+    },
+    {
+      "id": 2,
+      "type": "loss-spike",
+      "started_at": "2000-01-01T00:01:00.000",
+      "ended_at": "2000-01-01T00:01:15.000",
+      "ongoing": false,
+      "severity": 1,
+      "detail": "loss"
+    },
+    {
+      "id": 3,
+      "type": "loss-spike",
+      "started_at": "2000-01-01T00:01:30.000",
+      "ended_at": "2000-01-01T00:01:45.000",
+      "ongoing": false,
+      "severity": 1,
+      "detail": "loss"
+    }
+  ],
+  "incident_count": 3,
+  "incidents_truncated": false,
+  "samples_truncated": false,
+  "verdict": "unstable",
+  "summary": "Unstable: 3 incident(s), frequent intermittent drops over 2.0 min (loss 37.5%)."
+}
