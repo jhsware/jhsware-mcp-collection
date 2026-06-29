@@ -34,6 +34,37 @@ dart run netquality_mcp
 The server speaks the MCP stdio transport and is normally launched by its host
 (Claude Code / Cowork). No configuration is required.
 
+## Usage
+
+A spot check (latency + DNS + throughput, quality-rated):
+
+```json
+{ "operation": "spot-check" }
+```
+
+Latency + DNS only (no metered data transfer):
+
+```json
+{ "operation": "spot-check", "skip_speed": true }
+```
+
+A long-term stability watch — start, poll for incremental feedback, then stop
+for the verdict:
+
+```json
+{ "operation": "stability-start", "duration": "2h", "interval": "30s" }
+// -> { "session_id": "sess-1", "poll_after_seconds": 30, ... }
+
+{ "operation": "stability-status", "session_id": "sess-1", "cursor": 0 }
+// -> rolling aggregates + incidents newer than the cursor (+ next_cursor)
+
+{ "operation": "stability-stop", "session_id": "sess-1" }
+// -> final report: aggregates, incidents, and a stable/marginal/unstable verdict
+```
+
+By default the monitor runs only light latency/DNS probes; pass
+`"include_throughput": true` to also sample throughput periodically.
+
 ## Optional configuration
 
 All optional; absent values fall back to public defaults. Provide via flags or
@@ -48,12 +79,23 @@ All optional; absent values fall back to public defaults. Provide via flags or
 | `--dns-domain` (repeatable) | `NETQUALITY_DNS_DOMAINS` | domain(s) to resolve in DNS tests |
 | `--insecure-tls` | `NETQUALITY_INSECURE_TLS` | accept self-signed TLS (self-hosted endpoints) |
 
-> Behind a metered LTE uplink? Throughput probes move real megabytes; the
-> stability monitor keeps `throughput` **off** by default and only runs light
-> latency/DNS probes unless you opt in.
+> Behind a metered LTE uplink? Only the `download`/`upload` operations and the
+> opt-in `include_throughput` monitoring move real megabytes. The stability
+> monitor keeps throughput **off** by default and runs only light latency/DNS
+> probes.
 
-## Status
+## Testing
 
-Scaffold — all nine operations are registered on the `netquality` tool as
-not-yet-implemented placeholders; the zero-required config and the injectable
-probe layer are in place. Spot and stability behaviour land in follow-up work.
+Every probe runs behind an injected `http.Client` + `Clock`, so the suite is
+fully offline and deterministic:
+
+```bash
+dart test                 # everything (unit + regression + integration)
+dart test -t regression   # only golden-regression tests
+dart test -t integration  # only the full-surface integration test
+dart test -x integration  # exclude the integration test
+```
+
+Golden JSON lives in `test/golden/`. After an intentional change to an
+operation's output, run the relevant `*_regression_test.dart`, review the diff,
+then update the matching `test/golden/*.json`.

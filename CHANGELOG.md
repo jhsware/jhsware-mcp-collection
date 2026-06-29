@@ -22,10 +22,11 @@ file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.
   regression and integration tests — including read-only `system-log`
   (batched/paginated) and `modem-status` / `antenna-status` / `uplink-status`
   read-backs, all on the single `teltonika` tool.
-- `netquality_mcp` package: scaffold of a connectivity quality/stability MCP
-  server — the single `netquality` tool with nine operations (`latency`, `dns`,
-  `download`, `upload`, `spot-check`, `stability-start/status/stop/list`) as
-  placeholders, a zero-required `NetQualityConfig`, an injectable probe layer
-  (latency/throughput/DNS over an injected `http.Client` + `Clock`), and a
-  design doc.
+- `netquality_mcp` package: a connectivity quality/stability MCP server — the
+  single `netquality` tool with nine operations: spot mode (`latency`, `dns`,
+  `download`, `upload`, `spot-check`) and a background stability monitor
+  (`stability-start/status/stop/list`) with intermittent-drop incident detection
+  and a stable/marginal/unstable verdict — on a zero-required `NetQualityConfig`
+  and an injectable probe layer (`http.Client` + `Clock`), with unit,
+  golden-regression and integration tests.
 - `unifi_mcp` package: placeholder scaffold so the workspace resolves.

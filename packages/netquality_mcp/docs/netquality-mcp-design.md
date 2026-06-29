@@ -8,6 +8,15 @@ public default and an optional override for self-hosted equivalents.
 > Status markers: entries marked `(verify)` describe an endpoint request/response
 > shape that has not yet been confirmed against a live run and must be validated
 > (and the goldens/fixtures refreshed) during endpoint verification.
+## Implementation status
+
+Both modes are **implemented** on top of `mcp_core` and covered by offline unit,
+golden-regression and integration tests (fake `http.Client` + `FakeClock`); see
+the package README for how to run them. The endpoint request/response shapes
+marked `(verify)` below are exercised against their assumed shapes in tests and
+still need confirmation against a live run (refresh the goldens/fixtures once
+confirmed) — they are the only outstanding items.
+
 
 ## 1. Purpose
 
