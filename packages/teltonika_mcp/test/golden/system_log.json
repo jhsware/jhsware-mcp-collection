@@ -1,0 +1,29 @@
+{
+  "query": {
+    "lines": 100,
+    "newest_first": true
+  },
+  "entries": [
+    {
+      "timestamp": "2026-06-29T12:00:00Z",
+      "severity": "info",
+      "source": "kernel",
+      "message": "wan link up"
+    },
+    {
+      "timestamp": "2026-06-29T12:01:00Z",
+      "severity": "err",
+      "source": "mobifd",
+      "message": "mobile connection dropped"
+    },
+    {
+      "timestamp": "2026-06-29T12:02:00Z",
+      "severity": "warning",
+      "source": "netifd",
+      "message": "band lock changed to B3"
+    }
+  ],
+  "returned": 3,
+  "truncated": false,
+  "next_cursor": null
+}
