@@ -4,4 +4,5 @@
 /// code never depends on test scaffolding.
 library;
 
+export 'src/testing/fake_clock.dart';
 export 'src/testing/fake_http.dart';
