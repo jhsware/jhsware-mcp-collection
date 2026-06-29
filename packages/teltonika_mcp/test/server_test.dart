@@ -1,0 +1,97 @@
+import 'package:mcp_core/mcp_core.dart';
+import 'package:mcp_dart/mcp_dart.dart';
+import 'package:teltonika_mcp/teltonika_mcp.dart';
+import 'package:test/test.dart';
+
+String _text(CallToolResult result) =>
+    (result.content.first as TextContent).text;
+
+void main() {
+  group('teltonika operation surface', () {
+    test('exposes all 19 operations in order', () {
+      expect(teltonikaOperations, hasLength(19));
+      expect(teltonikaOperations.first, 'signal-status');
+      expect(teltonikaOperations.last, 'ping');
+      expect(
+        teltonikaOperations,
+        containsAll(<String>[
+          'signal-status', 'signal-sample', 'serving-cell',
+          'band-status', 'set-band', 'scan-operators', 'set-operator',
+          'connection-mode-status', 'set-connection-mode', 'wifi-status',
+          'set-wifi', 'data-usage', 'set-data-limit', 'failover-status',
+          'set-ping-reboot', 'reboot', 'device-status', 'firmware-status',
+          'ping',
+        ]),
+      );
+    });
+
+    test('flags exactly the five documented disruptive operations', () {
+      expect(
+        disruptiveOperations,
+        unorderedEquals(<String>[
+          'set-band',
+          'set-operator',
+          'scan-operators',
+          'set-connection-mode',
+          'reboot',
+        ]),
+      );
+    });
+
+    test('input schema preserves every documented parameter', () {
+      final properties = buildTeltonikaRouter().buildInputSchema().properties!;
+      expect(
+        properties.keys,
+        containsAll(<String>[
+          'operation', 'samples', 'interval_ms', 'bands', 'operator_code',
+          'mode', 'mac', 'radio', 'enabled', 'ssid', 'password', 'limit_mb',
+          'warning_percent', 'host', 'confirm',
+        ]),
+      );
+    });
+  });
+
+  group('teltonika dispatch', () {
+    test('an unknown operation returns an actionable error', () async {
+      final result =
+          await buildTeltonikaRouter().dispatch({'operation': 'frobnicate'});
+      expect(_text(result), contains('Unknown operation "frobnicate"'));
+    });
+
+    test('a missing operation returns an actionable error', () async {
+      final result = await buildTeltonikaRouter().dispatch(<String, dynamic>{});
+      expect(_text(result), contains('operation parameter is required'));
+    });
+
+    test('a disruptive operation without confirm is gated', () async {
+      final result =
+          await buildTeltonikaRouter().dispatch({'operation': 'reboot'});
+      expect(_text(result), contains('disrupts the live system'));
+    });
+
+    test('a disruptive operation with confirm passes the gate', () async {
+      final result = await buildTeltonikaRouter()
+          .dispatch({'operation': 'reboot', 'confirm': true});
+      expect(_text(result), isNot(contains('disrupts the live system')));
+    });
+
+    test('an implemented operation without a connection reports not-configured',
+        () async {
+      final result =
+          await buildTeltonikaRouter().dispatch({'operation': 'signal-status'});
+      expect(_text(result), contains('not configured'));
+    });
+  });
+
+  group('teltonika server', () {
+    test('builds with and without a config', () {
+      expect(createTeltonikaServer(), isNotNull);
+      expect(
+        createTeltonikaServer(
+          ServerConfig(host: 'h', username: 'u', password: 'p'),
+        ),
+        isNotNull,
+      );
+    });
+  });
+}

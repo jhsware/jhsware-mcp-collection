@@ -1,0 +1,105 @@
+import 'package:mcp_core/mcp_core.dart';
+
+/// A typed client over the RutOS REST API (firmware 7.x) for the TCR100.
+///
+/// Wraps mcp_core's [JsonHttpClient] + [TokenSession]: authenticates via
+/// `POST /api/login`, caches the bearer token (~5 min expiry), refreshes ~30 s
+/// before expiry and transparently re-authenticates once on a `401`. Functional
+/// endpoints are reached under the `/api/<version>` prefix (default `v1`); the
+/// login/logout endpoints live directly under `/api`.
+///
+/// Design reference: docs/teltonika-mcp-design.md §3. Many functional endpoint
+/// paths are still **(verify)** against a live device; this client owns only
+/// transport + auth, so callers pass the (verify) paths.
+class RutosRestClient {
+  /// Creates a client for [config].
+  ///
+  /// [httpClient] is primarily for tests; in production it is built from
+  /// [config] (base URL + self-signed-TLS policy). The same client is used for
+  /// both the login call and functional calls.
+  RutosRestClient({required this.config, JsonHttpClient? httpClient})
+      : _http = httpClient ??
+            JsonHttpClient(
+              baseUrl: config.baseUrl,
+              timeout: const Duration(seconds: 30),
+              insecureTls: config.insecureTls,
+            ) {
+    _session = TokenSession(_login, refreshWindow: const Duration(seconds: 30));
+  }
+
+  /// The connection settings (host, credentials, TLS, api-version).
+  final ServerConfig config;
+
+  final JsonHttpClient _http;
+  late final TokenSession _session;
+
+  /// The pinned API version segment (e.g. `v1`).
+  String get apiVersion => config.apiVersion ?? 'v1';
+
+  String _apiPath(String path) {
+    final clean = path.startsWith('/') ? path.substring(1) : path;
+    return '/api/$apiVersion/$clean';
+  }
+
+  /// Authenticates via `POST /api/login` and returns the token + its expiry.
+  Future<AuthResult> _login() async {
+    final Map<String, dynamic> response;
+    try {
+      response = await _http.postJson('/api/login', body: <String, String>{
+        'username': config.username,
+        'password': config.password,
+      });
+    } on HttpFailure catch (failure) {
+      throw AuthFailure(
+        'Login failed (HTTP ${failure.statusCode}). Check the username and '
+        'password (TELTONIKA_USERNAME / TELTONIKA_PASSWORD) and whether the '
+        'account is locked after repeated failures.',
+      );
+    }
+    final data = response['data'];
+    final token = (data is Map ? data['token'] : null) ?? response['token'];
+    if (token is! String || token.isEmpty) {
+      throw AuthFailure('The login response did not include a token.');
+    }
+    final expiresRaw =
+        (data is Map ? data['expires'] : null) ?? response['expires'];
+    final ttlSeconds = expiresRaw is num ? expiresRaw.toInt() : 300;
+    return AuthResult.withTtl(token, Duration(seconds: ttlSeconds));
+  }
+
+  Future<Map<String, dynamic>> _authed(
+    Future<Map<String, dynamic>> Function(Map<String, String> headers) call,
+  ) async {
+    final token = await _session.token();
+    try {
+      return await call(<String, String>{'authorization': 'Bearer $token'});
+    } on AuthFailure {
+      // The short-lived token likely expired between refresh and use; the
+      // JsonHttpClient surfaced the 401 as an AuthFailure. Re-auth once.
+      final fresh = await _session.token(forceRefresh: true);
+      return await call(<String, String>{'authorization': 'Bearer $fresh'});
+    }
+  }
+
+  /// `GET`s a functional endpoint under `/api/<version>`.
+  Future<Map<String, dynamic>> getJson(String path) =>
+      _authed((headers) => _http.getJson(_apiPath(path), headers: headers));
+
+  /// `POST`s to a functional endpoint under `/api/<version>`.
+  Future<Map<String, dynamic>> postJson(String path, {Object? body}) => _authed(
+        (headers) =>
+            _http.postJson(_apiPath(path), body: body, headers: headers),
+      );
+
+  /// `PUT`s to a functional endpoint under `/api/<version>`.
+  Future<Map<String, dynamic>> putJson(String path, {Object? body}) => _authed(
+        (headers) =>
+            _http.putJson(_apiPath(path), body: body, headers: headers),
+      );
+
+  /// Whether a valid session token is currently cached.
+  bool get isAuthenticated => _session.hasValidToken;
+
+  /// Closes the underlying HTTP client.
+  void close() => _http.close();
+}

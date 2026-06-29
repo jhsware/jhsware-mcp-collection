@@ -3,11 +3,14 @@
 An MCP server for managing and optimising a **Teltonika TCR100** LTE router
 through the **RutOS REST API**.
 
-> **Status: design + scaffold.** The `teltonika` tool and its full input schema
-> are registered, but the operation handlers are not implemented yet — each
-> returns a "not implemented" result. See
-> [`docs/teltonika-mcp-design.md`](docs/teltonika-mcp-design.md) for the
-> complete design, the REST endpoint mapping and the safety model.
+> **Status: implemented.** All 19 operations are implemented on top of the shared
+> [`mcp_core`](../mcp_core) package and a typed RutOS REST client, covered by
+> unit, golden-regression and integration tests. Several REST endpoint paths are
+> still marked **(verify)** in the design doc and should be validated against a
+> live TCR100 for the installed firmware (and the representative
+> `test/fixtures/` payloads replaced with real captures). See
+> [`docs/teltonika-mcp-design.md`](docs/teltonika-mcp-design.md) for the complete
+> design, the REST endpoint mapping and the safety model.
 
 ## Target setup
 
@@ -38,11 +41,31 @@ Operations that disrupt the live connection (`set-band`, `set-operator`,
 | Username | `--username` | `TELTONIKA_USERNAME` | RutOS user (default `admin`). |
 | Password | `--password` | `TELTONIKA_PASSWORD` | Prefer the env var or a secret store. |
 | Allow self-signed TLS | `--insecure-tls` | `TELTONIKA_INSECURE_TLS` | The router presents a self-signed certificate. |
+| API version | `--api-version` | `TELTONIKA_API_VERSION` | Pins the `/api/<version>` prefix (default `v1`). |
+
+Both `--flag value` and `--flag=value` are accepted; credentials are never
+logged.
 
 ## Running
 
 ```bash
-dart run teltonika_mcp --host 192.168.1.1 --username admin
+TELTONIKA_PASSWORD=… dart run teltonika_mcp --host 192.168.1.1 --username admin
 ```
+
+## Testing
+
+```bash
+dart test                 # everything
+dart test -t regression   # golden regression only
+dart test -t integration  # full-surface integration only
+dart test -x integration  # everything except the e2e suite
+```
+
+Per-operation unit tests live in `test/operations/<group>_test.dart` (mocked
+client); golden regression tests in `test/operations/<group>_regression_test.dart`
+assert `test/golden/*.json` against the recorded `test/fixtures/*.json`; and
+`test/integration/full_dispatch_test.dart` exercises all 19 operations. To update
+a golden after an intentional output change, re-run the regression test, review
+the diff, and edit the matching `test/golden/<name>.json`.
 
 See the [design document](docs/teltonika-mcp-design.md) for the full picture.

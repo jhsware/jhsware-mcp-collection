@@ -1,0 +1,6 @@
+{
+  "radios": [
+    { "band": "2g", "ssid": "TCR-Maint", "enabled": true, "channel": 6, "clients": 1 },
+    { "band": "5g", "ssid": "TCR-Maint-5G", "enabled": false, "channel": 36, "clients": 0 }
+  ]
+}

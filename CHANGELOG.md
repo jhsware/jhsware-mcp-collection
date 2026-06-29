@@ -7,6 +7,12 @@ file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.
 
 ### Added
 - Initial Dart workspace scaffold for the `mcp-collection` monorepo.
-- `teltonika_mcp` package: design document and MCP server scaffold for the
-  Teltonika TCR100 LTE router (RutOS REST API).
+- `mcp_core` package: reusable MCP building blocks — tool-result helpers, an
+  `OperationRouter` with confirm-gating, `ServerConfig` arg/env parsing, a JSON
+  HTTP client (bearer auth + single 401 re-auth + self-signed TLS + timeout), a
+  token-session cache, a stdio bootstrap helper, secret-safe logging, and a
+  `fake_http` test helper — with unit tests.
+- `teltonika_mcp` package: full implementation of all 19 operations for the
+  Teltonika TCR100 (RutOS REST API) on top of `mcp_core`, with unit, golden
+  regression and integration tests.
 - `unifi_mcp` package: placeholder scaffold so the workspace resolves.

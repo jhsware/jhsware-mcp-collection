@@ -1,0 +1,13 @@
+{
+  "id": "mob1s1a1",
+  "rsrp": -95,
+  "rsrq": -11,
+  "sinr": 15,
+  "rssi": -67,
+  "conntype": "4G (LTE)",
+  "operator": "Telia",
+  "opstate": "registered",
+  "connstate": "connected",
+  "band": "B3",
+  "cellid": "1A2B3C"
+}

@@ -1,0 +1,17 @@
+{
+  "modem_id": "mob1s1a1",
+  "signal": {
+    "rsrp": { "value": -95, "unit": "dBm", "rating": "good" },
+    "rsrq": { "value": -11, "unit": "dB", "rating": "good" },
+    "sinr": { "value": 15, "unit": "dB", "rating": "good" },
+    "rssi": { "value": -67, "unit": "dBm", "rating": "good" }
+  },
+  "network": {
+    "type": "4G (LTE)",
+    "operator": "Telia",
+    "operator_state": "registered",
+    "connection_state": "connected",
+    "band": "B3",
+    "cell_id": "1A2B3C"
+  }
+}

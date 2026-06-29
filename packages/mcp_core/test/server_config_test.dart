@@ -1,0 +1,97 @@
+import 'package:mcp_core/mcp_core.dart';
+import 'package:test/test.dart';
+
+void main() {
+  group('ServerConfig.parse', () {
+    test('parses the "--flag value" form', () {
+      final config = ServerConfig.parse([
+        '--host', 'router.local',
+        '--username', 'admin',
+        '--password', 'secret',
+      ]);
+      expect(config.host, 'router.local');
+      expect(config.username, 'admin');
+      expect(config.password, 'secret');
+      expect(config.insecureTls, isFalse);
+      expect(config.baseUrl, 'https://router.local');
+    });
+
+    test('parses the "--flag=value" form and the insecure-tls flag', () {
+      final config = ServerConfig.parse([
+        '--host=router.local',
+        '--username=admin',
+        '--password=secret',
+        '--insecure-tls',
+      ]);
+      expect(config.host, 'router.local');
+      expect(config.insecureTls, isTrue);
+    });
+
+    test('falls back to environment variables with the default prefix', () {
+      final config = ServerConfig.parse(
+        const [],
+        env: const {
+          'TELTONIKA_HOST': 'env.local',
+          'TELTONIKA_USERNAME': 'user',
+          'TELTONIKA_PASSWORD': 'pass',
+          'TELTONIKA_INSECURE_TLS': 'true',
+          'TELTONIKA_API_VERSION': '2',
+        },
+      );
+      expect(config.host, 'env.local');
+      expect(config.insecureTls, isTrue);
+      expect(config.apiVersion, '2');
+    });
+
+    test('honours a custom environment prefix', () {
+      final config = ServerConfig.parse(
+        const [],
+        env: const {
+          'UNIFI_HOST': 'unifi.local',
+          'UNIFI_USERNAME': 'user',
+          'UNIFI_PASSWORD': 'pass',
+        },
+        envPrefix: 'UNIFI',
+      );
+      expect(config.host, 'unifi.local');
+    });
+
+    test('command-line arguments take precedence over the environment', () {
+      final config = ServerConfig.parse(
+        ['--host', 'arg.local'],
+        env: const {
+          'TELTONIKA_HOST': 'env.local',
+          'TELTONIKA_USERNAME': 'user',
+          'TELTONIKA_PASSWORD': 'pass',
+        },
+      );
+      expect(config.host, 'arg.local');
+    });
+
+    test('throws FormatException when required fields are missing', () {
+      expect(
+        () => ServerConfig.parse(['--host', 'only-host']),
+        throwsFormatException,
+      );
+    });
+
+    test('toString redacts the password', () {
+      final config = ServerConfig.parse([
+        '--host', 'h',
+        '--username', 'u',
+        '--password', 'topsecret',
+      ]);
+      expect(config.toString(), isNot(contains('topsecret')));
+      expect(config.toString(), contains('***'));
+    });
+
+    test('strips a trailing slash and respects an explicit scheme in host', () {
+      final config = ServerConfig.parse([
+        '--host', 'http://router.local/',
+        '--username', 'u',
+        '--password', 'p',
+      ]);
+      expect(config.baseUrl, 'http://router.local');
+    });
+  });
+}
