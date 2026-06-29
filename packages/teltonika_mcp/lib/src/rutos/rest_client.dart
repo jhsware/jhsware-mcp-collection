@@ -36,6 +36,15 @@ class RutosRestClient {
   /// The pinned API version segment (e.g. `v1`).
   String get apiVersion => config.apiVersion ?? 'v1';
 
+  /// Candidate RutOS system-log endpoint, used by the `system-log` operation.
+  ///
+  /// TODO(verify): confirm the real path on a live TCR100. RutOS 7.x firmwares
+  /// have been observed to expose the system log under `system/logs`
+  /// (resolved here to `/api/<version>/system/logs`); other candidates are
+  /// `/api/log` and `/api/system/system/logs`. The payload is parsed
+  /// tolerantly by `LogEntry`/`LogPage`.
+  static const String systemLogPath = 'system/logs';
+
   String _apiPath(String path) {
     final clean = path.startsWith('/') ? path.substring(1) : path;
     return '/api/$apiVersion/$clean';
@@ -84,6 +93,27 @@ class RutosRestClient {
   /// `GET`s a functional endpoint under `/api/<version>`.
   Future<Map<String, dynamic>> getJson(String path) =>
       _authed((headers) => _http.getJson(_apiPath(path), headers: headers));
+
+  /// `GET`s a functional endpoint under `/api/<version>` with optional query
+  /// [params].
+  ///
+  /// Null or empty values are dropped and the remaining pairs are URL-encoded
+  /// onto the path. Auth, the single re-auth retry and the `/api/<version>`
+  /// prefix are all handled by [getJson].
+  Future<Map<String, dynamic>> getJsonWithQuery(
+    String path, {
+    Map<String, String?> params = const {},
+  }) {
+    final query = <String>[];
+    params.forEach((key, value) {
+      if (value != null && value.isNotEmpty) {
+        query.add('${Uri.encodeQueryComponent(key)}='
+            '${Uri.encodeQueryComponent(value)}');
+      }
+    });
+    final fullPath = query.isEmpty ? path : '$path?${query.join('&')}';
+    return getJson(fullPath);
+  }
 
   /// `POST`s to a functional endpoint under `/api/<version>`.
   Future<Map<String, dynamic>> postJson(String path, {Object? body}) => _authed(
