@@ -1,7 +1,7 @@
 # Teltonika TCR100 MCP Server — Design
 
 **Package:** `teltonika_mcp` (part of the `mcp-collection` Dart workspace)
-**Status:** Implemented — all 23 operations built on the shared `mcp_core` package and a typed RutOS REST client, with unit + regression + integration tests. Several REST endpoints remain **(verify)** pending live-device validation.
+**Status:** Implemented — all 25 operations (incl. encrypted `save-state` / `restore-state` config backup) built on the shared `mcp_core` package and a typed RutOS REST client, with unit + regression + integration tests. Several REST endpoints remain **(verify)** pending live-device validation.
 **Target device:** Teltonika **TCR100** (RutOS), used as an LTE modem
 **Control surface:** RutOS **REST API** (firmware 7.x) — *REST only by design choice*
 
@@ -174,6 +174,7 @@ lib/src/model/…             typed parsing of status/config payloads
 | Password | `--password` | `TELTONIKA_PASSWORD` | — | Prefer the env var / a secret store over CLI |
 | Allow self-signed TLS | `--insecure-tls` | `TELTONIKA_INSECURE_TLS` | `false` | Router cert is self-signed; ideally pin it instead |
 | API version | `--api-version` | `TELTONIKA_API_VERSION` | `v1` | Pins the `/api/<version>` prefix |
+| Backup secret | `--backup-secret` | `TELTONIKA_BACKUP_SECRET` | — | Passphrase for `save-state` / `restore-state` per-field encryption; required when a backup contains secrets. Never logged or written to disk |
 
 Credentials are never logged. The recommended deployment uses a **dedicated
 RutOS user** scoped to the needed API groups rather than the primary `admin`
@@ -281,6 +282,55 @@ model): after `set-operator`/`set-band` check `modem-status` (and
 `uplink-status`. They reuse the [§6](#6-signal-quality-reference) signal-quality
 ratings where relevant; all endpoints/fields are **(verify)**.
 
+### 5.8 State backup & restore
+
+| Operation | Method · Endpoint | Params | Returns / effect |
+| --- | --- | --- | --- |
+| `save-state` | `GET <section>/config` per section **(verify)** | `path`, `sections?`, `overwrite?`, `label?` | writes an encrypted, human-readable multi-file YAML backup of the configuration to a folder on the **MCP host**. Read-only on the device |
+| `restore-state` ⚠(in-handler) | `PUT <section>/config` per section **(verify)** | `path`, `sections?`, `dry_run?`, `confirm` | verifies + decrypts a backup folder and re-applies it in a safe order. `dry_run` previews; the real apply needs `confirm: true` |
+
+These two operations support a **backup → (manual) factory reset → restore**
+workflow. `save-state` only reads from the device; `restore-state` rewrites live
+config and is gated as described in [§8](#8-safety--confirmation-model).
+
+**On-disk layout.** A backup is a folder of one `<section>.yaml` per logical
+config section (`system`, `network`, `wireless`, `firewall`, `mobile`, …; see
+the catalogue in `lib/src/backup/config_sections.dart`, all endpoints
+**(verify)**) plus a `manifest.yaml`. The YAML is canonical and diffable (sorted
+keys, block style) via `mcp_core`'s `writeYaml`.
+
+**Per-field encryption.** Only **sensitive leaf values** (keys such as
+`password`, `wpa_psk`, `psk`, `key`, `pin`, `secret`, `private_key`, …) are
+encrypted, **in place**, so the surrounding YAML stays readable. Each is
+replaced by an `ENC[v1:<base64(nonce|ciphertext|tag)>]` token from `mcp_core`'s
+`SecretCodec` — **AES-GCM-256** with a fresh 96-bit nonce, under a key derived
+from the backup passphrase via **PBKDF2-HMAC-SHA256** (200k iterations) and a
+random per-backup salt. Values already stored as one-way hashes
+(`$1$`/`$5$`/`$6$`/`$2y$`/… crypt, or `{SSHA}`) are recognised and left **as-is**
+— there is nothing to protect by re-encrypting a non-reversible hash.
+
+**Refuse-without-key.** The passphrase is supplied out-of-band via
+`--backup-secret` / `TELTONIKA_BACKUP_SECRET`
+(see [§4.1](#41-configuration--credentials)). If a configuration contains
+sensitive plaintext but no passphrase is configured, `save-state` **refuses and
+writes nothing** rather than persisting plaintext secrets.
+
+**Manifest.** `manifest.yaml` records `schema_version`, `created_at`, redacted
+`device` info, `api_version`, an `encryption` block (`mode: per-field`, KDF
+algorithm + iterations, base64 **salt**, and a known-marker **verifier** token —
+never any key material), and a `files` list with each section file's `sha256`
+and `encrypted_field_count`.
+
+**Restore: verify → decrypt → apply.** `restore-state` loads the manifest,
+checks `schema_version`, validates the passphrase against the **verifier** (a
+wrong or missing passphrase fails fast with a secret-free error), and verifies
+each file's **sha256** — a mismatch aborts **before any device write**. It then
+decrypts the `ENC[...]` tokens in place and, unless `dry_run: true`, `PUT`s each
+section back via `<section>/config` in the catalogue's `restoreRank` order
+(foundational sections first; `network`/`mobile`/`firewall` last). A partial
+failure reports which sections succeeded and which failed; decrypted secrets are
+never echoed in the result.
+
 ---
 
 ## 6. Signal quality reference
@@ -335,8 +385,16 @@ Additional guards:
   read-only verification ops ([§5.7](#57-verification--read-back-status)) give a
   focused confirmation: after `set-operator`/`set-band` check `modem-status` /
   `antenna-status`; after `set-connection-mode`/`reboot` check `uplink-status`.
-- **No destructive config wipes** in scope (no factory reset / no firmware flash
-  via this server in v1).
+- **Configuration backup & restore.** `save-state` is read-only on the device
+  (it GETs config and writes an encrypted local backup). `restore-state`
+  rewrites live config and is therefore **confirm-gated inside the handler**
+  (rather than via the router `disruptive` flag): `dry_run: true` previews the
+  plan with no device write and needs no confirmation, while the real apply
+  requires `confirm: true` and applies sections in a documented safe order
+  (management-affecting `network`/`mobile`/`firewall` last, as they can drop the
+  link mid-restore). Backups **never store plaintext secrets**
+  (see [§9](#9-security-considerations)). No factory reset / firmware flash is in
+  scope — the reset before a restore is performed manually by the operator.
 - **Read-only, bounded diagnostics.** `system-log` is non-disruptive and never
   mutates journal state. Its output is **batched/paginated** via the shared
   `mcp_core` pagination helpers (line clamp, per-message truncation, cursor
@@ -360,6 +418,14 @@ Additional guards:
 - **Network placement:** because management lives on the router's LAN IP in
   passthrough/bridge mode, restrict who/what can reach `https://<router>/api`
   (management VLAN / firewall rule on the UniFi side).
+- **Backups at rest:** `save-state` writes human-readable YAML, but every
+  sensitive leaf value is encrypted in place (AES-GCM-256 under a
+  PBKDF2-HMAC-SHA256-derived key). The passphrase comes from `--backup-secret` /
+  `TELTONIKA_BACKUP_SECRET` and is never written to disk; values already stored
+  as one-way hashes are left as-is. If secrets are present but no passphrase is
+  set, `save-state` refuses rather than writing plaintext. The manifest stores
+  only a KDF salt and a verifier token (no key material), and decrypted secrets
+  are never echoed in tool output.
 
 ---
 
@@ -377,7 +443,10 @@ Additional guards:
 4. **Signal group** *(done)* — `signal-status`, `signal-sample`, `serving-cell`.
 5. **Mode + WiFi, band/operator, data/failover/reboot, device/diagnostics**
    *(done)* — each with the confirmation gate and read-back where practical.
-6. **Docs & tests** *(done)* — unit, golden-regression and integration suites;
+6. **State backup & restore** *(done)* — `save-state` / `restore-state`:
+   encrypted, human-readable multi-file YAML backups (per-field AES-GCM under a
+   PBKDF2-derived key) and a verified, dry-run-able, confirm-gated restore.
+7. **Docs & tests** *(done)* — unit, golden-regression and integration suites;
    design doc, READMEs and CHANGELOGs updated.
 
 ---

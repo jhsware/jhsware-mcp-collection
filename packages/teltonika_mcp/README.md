@@ -3,7 +3,8 @@
 An MCP server for managing and optimising a **Teltonika TCR100** LTE router
 through the **RutOS REST API**.
 
-> **Status: implemented.** All 23 operations are implemented on top of the shared
+> **Status: implemented.** All 25 operations (including encrypted `save-state` /
+> `restore-state` config backup) are implemented on top of the shared
 > [`mcp_core`](../mcp_core) package and a typed RutOS REST client, covered by
 > unit, golden-regression and integration tests. Several REST endpoint paths are
 > still marked **(verify)** in the design doc and should be validated against a
@@ -31,9 +32,17 @@ A single `teltonika` tool dispatches on an `operation` enum:
 - **Device & diagnostics** — `device-status`, `firmware-status`, `ping`
 - **System log** — `system-log` (read-only, batched & paginated; lines/severity/since/until/grep/cursor)
 - **Verification / read-back** — `modem-status`, `antenna-status`, `uplink-status` (read-only; confirm the effect of disruptive changes)
+- **State backup & restore** — `save-state`, `restore-state` (encrypted, human-readable multi-file YAML backups; restore previews with `dry_run` and applies only with `confirm`)
 
 Operations that disrupt the live connection (`set-band`, `set-operator`,
 `scan-operators`, `set-connection-mode`, `reboot`) require `confirm: true`.
+`restore-state` rewrites live config and is confirm-gated in the handler:
+`dry_run: true` previews without changes; the real apply requires `confirm: true`.
+
+`save-state` → (manual factory reset) → `restore-state` is the supported backup
+workflow. Sensitive values are encrypted in place with a passphrase from
+`--backup-secret` / `TELTONIKA_BACKUP_SECRET`; if secrets are present but no
+passphrase is set, `save-state` refuses rather than writing plaintext.
 
 ## Configuration
 
@@ -44,6 +53,7 @@ Operations that disrupt the live connection (`set-band`, `set-operator`,
 | Password | `--password` | `TELTONIKA_PASSWORD` | Prefer the env var or a secret store. |
 | Allow self-signed TLS | `--insecure-tls` | `TELTONIKA_INSECURE_TLS` | The router presents a self-signed certificate. |
 | API version | `--api-version` | `TELTONIKA_API_VERSION` | Pins the `/api/<version>` prefix (default `v1`). |
+| Backup secret | `--backup-secret` | `TELTONIKA_BACKUP_SECRET` | Passphrase for `save-state`/`restore-state` per-field encryption. Never logged or written to disk. |
 
 Both `--flag value` and `--flag=value` are accepted; credentials are never
 logged.
@@ -66,7 +76,7 @@ dart test -x integration  # everything except the e2e suite
 Per-operation unit tests live in `test/operations/<group>_test.dart` (mocked
 client); golden regression tests in `test/operations/<group>_regression_test.dart`
 assert `test/golden/*.json` against the recorded `test/fixtures/*.json`; and
-`test/integration/full_dispatch_test.dart` exercises all 23 operations. To update
+`test/integration/full_dispatch_test.dart` exercises all 25 operations. To update
 a golden after an intentional output change, re-run the regression test, review
 the diff, and edit the matching `test/golden/<name>.json`.
 

@@ -66,6 +66,19 @@ RutosRestClient _server() {
         return FakeResponse.json(200, data: {'data': wireless});
       case '/api/v1/wireless/config':
         return ok;
+      case '/api/v1/system/config':
+        // A backup section that carries a plaintext secret, to exercise the
+        // save-state encryption / refuse-without-secret paths end-to-end.
+        return request.method == 'PUT'
+            ? ok
+            : FakeResponse.json(
+                200,
+                data: {
+                  'data': [
+                    {'password': 'plain-secret', 'hostname': 'router'},
+                  ],
+                },
+              );
       case '/api/v1/mobile/usage':
         return list(dataUsage);
       case '/api/v1/mobile/data-limit':
@@ -102,8 +115,8 @@ Future<CallToolResult> _dispatch(Map<String, dynamic> args) =>
 
 /// Valid arguments for the happy path of every device-backed operation.
 ///
-/// `save-state` needs a writable target directory, so its entry is added at
-/// runtime in [main] (see `happyPath`).
+/// The filesystem-backed state operations need a target directory, so their
+/// entries are added at runtime in [main] (see `happyPath`).
 const Map<String, Map<String, dynamic>> _baseHappyPath = {
   'signal-status': {},
   'signal-sample': {'samples': 1, 'interval_ms': 0},
@@ -140,13 +153,13 @@ void main() {
     if (backupDir.existsSync()) backupDir.deleteSync(recursive: true);
   });
 
-  // An unencrypted backup that the restore-state dry-run can read. The mock's
-  // backed-up sections (wireless/ping_reboot config) hold no secrets, so no
-  // backup secret is needed.
+  // An unencrypted backup the restore-state dry-run can read. The `wireless`
+  // section from the mock holds no secrets, so no backup secret is needed.
   setUpAll(() async {
     await _dispatch({
       'operation': 'save-state',
       'path': '${backupDir.path}/restore_src',
+      'sections': 'wireless',
       'overwrite': true,
     });
   });
@@ -154,7 +167,11 @@ void main() {
   // The full happy-path map, including the filesystem-backed state operations.
   final happyPath = <String, Map<String, dynamic>>{
     ..._baseHappyPath,
-    'save-state': {'path': '${backupDir.path}/save_out', 'overwrite': true},
+    'save-state': {
+      'path': '${backupDir.path}/save_out',
+      'sections': 'wireless',
+      'overwrite': true,
+    },
     'restore-state': {'path': '${backupDir.path}/restore_src', 'dry_run': true},
   };
 
@@ -194,6 +211,100 @@ void main() {
     }
   });
 
+  group('state backup & restore (end-to-end)', () {
+    Future<CallToolResult> dispatchWith(
+      Map<String, dynamic> args, {
+      String? secret,
+    }) => buildTeltonikaRouter(
+      client: _server(),
+      backupSecret: secret,
+    ).dispatch(args);
+
+    test(
+      'save-state then restore-state round-trips through the router',
+      () async {
+        final dir = '${backupDir.path}/e2e_roundtrip';
+        final save = await dispatchWith({
+          'operation': 'save-state',
+          'path': dir,
+          'sections': 'system',
+          'overwrite': true,
+        }, secret: 'pw');
+        expect(_text(save), isNot(startsWith('Error:')), reason: _text(save));
+        expect(_text(save), contains('"encrypted": true'));
+
+        final dryRun = await dispatchWith({
+          'operation': 'restore-state',
+          'path': dir,
+          'dry_run': true,
+        }, secret: 'pw');
+        expect(
+          _text(dryRun),
+          isNot(startsWith('Error:')),
+          reason: _text(dryRun),
+        );
+        expect(_text(dryRun), contains('"dry_run": true'));
+
+        final apply = await dispatchWith({
+          'operation': 'restore-state',
+          'path': dir,
+          'confirm': true,
+        }, secret: 'pw');
+        expect(_text(apply), isNot(startsWith('Error:')), reason: _text(apply));
+        expect(_text(apply), contains('"applied": true'));
+      },
+    );
+
+    test(
+      'save-state refuses a secret section without a backup secret',
+      () async {
+        final dir = '${backupDir.path}/e2e_refuse';
+        final result = await dispatchWith({
+          'operation': 'save-state',
+          'path': dir,
+          'sections': 'system',
+          'overwrite': true,
+        });
+        expect(_text(result), startsWith('Error:'));
+        expect(_text(result), contains('backup secret'));
+        expect(Directory(dir).existsSync(), isFalse);
+      },
+    );
+
+    test('restore-state without confirm is gated by the handler', () async {
+      final dir = '${backupDir.path}/e2e_gate';
+      await dispatchWith({
+        'operation': 'save-state',
+        'path': dir,
+        'sections': 'system',
+        'overwrite': true,
+      }, secret: 'pw');
+      final result = await dispatchWith({
+        'operation': 'restore-state',
+        'path': dir,
+      }, secret: 'pw');
+      expect(_text(result), startsWith('Error:'));
+      expect(_text(result), contains('confirm'));
+    });
+
+    test('restore-state with the wrong passphrase fails fast', () async {
+      final dir = '${backupDir.path}/e2e_wrongpass';
+      await dispatchWith({
+        'operation': 'save-state',
+        'path': dir,
+        'sections': 'system',
+        'overwrite': true,
+      }, secret: 'right-pass');
+      final result = await dispatchWith({
+        'operation': 'restore-state',
+        'path': dir,
+        'confirm': true,
+      }, secret: 'wrong-pass');
+      expect(_text(result), startsWith('Error:'));
+      expect(_text(result), contains('secret is incorrect'));
+    });
+  });
+
   group('error paths', () {
     test('set-band requires bands', () async {
       final result = await _dispatch({
@@ -231,6 +342,11 @@ void main() {
 
     test('save-state requires a path', () async {
       final result = await _dispatch({'operation': 'save-state'});
+      expect(_text(result), contains('path'));
+    });
+
+    test('restore-state requires a path', () async {
+      final result = await _dispatch({'operation': 'restore-state'});
       expect(_text(result), contains('path'));
     });
 

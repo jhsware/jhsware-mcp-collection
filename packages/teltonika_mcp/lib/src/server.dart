@@ -19,8 +19,8 @@ import 'operations/state.dart';
 import 'operations/status.dart';
 import 'rutos/rest_client.dart';
 
-/// Builds the 24 operations (8 capability groups), binding handlers to [client]
-/// and threading [backupSecret] into the state-backup operations.
+/// Builds the 25 operations (8 capability groups), binding handlers to [client]
+/// and threading [backupSecret] into the state backup/restore operations.
 List<Operation> _buildOperations(
   RutosRestClient? client, {
   String? backupSecret,

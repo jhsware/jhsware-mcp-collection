@@ -14,7 +14,7 @@ can be built and run on its own.
 
 | Package | Status | Description |
 | --- | --- | --- |
-| [`teltonika_mcp`](packages/teltonika_mcp) | Design + scaffold | Manage and optimise a Teltonika **TCR100** LTE router (used as a modem with an external LTE antenna, in passthrough/bridge mode) via the RutOS REST API. |
+| [`teltonika_mcp`](packages/teltonika_mcp) | Implemented | Manage and optimise a Teltonika **TCR100** LTE router (used as a modem with an external LTE antenna, in passthrough/bridge mode) via the RutOS REST API — 25 operations on a single tool, including encrypted `save-state` / `restore-state` config backup. |
 | [`netquality_mcp`](packages/netquality_mcp) | Implemented | Measure internet connectivity **quality and stability** (latency, jitter, loss, DNS, throughput) against zero-setup public endpoints — a quick spot-check mode and a long-running stability monitor. |
 | [`unifi_mcp`](packages/unifi_mcp) | Placeholder | Manage a UniFi network downstream of the TCR100 (future work). |
 
