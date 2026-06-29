@@ -1,0 +1,9 @@
+{
+  "per_antenna": true,
+  "main": { "value": -95, "unit": "dBm", "rating": "good" },
+  "aux": { "value": -101, "unit": "dBm", "rating": "good" },
+  "delta_db": 6,
+  "balance": "slightly imbalanced",
+  "mimo": "2x2",
+  "carrier_aggregation": "2CA"
+}

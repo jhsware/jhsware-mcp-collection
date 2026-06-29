@@ -1,0 +1,10 @@
+{
+  "interface": "mob1s1a1",
+  "connection_state": "connected",
+  "wan_ip": "100.64.12.34",
+  "gateway": "100.64.12.1",
+  "dns": ["8.8.8.8", "1.1.1.1"],
+  "uptime_seconds": 36000,
+  "default_route": "mob1s1a1",
+  "counters": { "rx_bytes": 1048576, "tx_bytes": 524288 }
+}

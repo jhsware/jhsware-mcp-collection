@@ -1,0 +1,8 @@
+{
+  "per_antenna": false,
+  "note": "Per-antenna RSRP not exposed by this firmware; showing overall metrics.",
+  "rsrp": { "value": -108, "unit": "dBm", "rating": "fair" },
+  "sinr": { "value": 8, "unit": "dB", "rating": "fair" },
+  "mimo": null,
+  "carrier_aggregation": null
+}
