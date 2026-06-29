@@ -47,8 +47,24 @@ void main() {
           'operation', 'samples', 'interval_ms', 'bands', 'operator_code',
           'mode', 'mac', 'radio', 'enabled', 'ssid', 'password', 'limit_mb',
           'warning_percent', 'host', 'confirm',
+          // system-log parameters, merged into the single tool's schema.
+          'lines', 'severity', 'since', 'until', 'grep', 'cursor',
+          'newest_first',
         ]),
       );
+    });
+
+    test('the four new read-only operations are merged in, not confirm-gated',
+        () {
+      for (final op in <String>[
+        'system-log',
+        'modem-status',
+        'antenna-status',
+        'uplink-status',
+      ]) {
+        expect(teltonikaOperations, contains(op), reason: op);
+        expect(disruptiveOperations, isNot(contains(op)), reason: op);
+      }
     });
   });
 
