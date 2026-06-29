@@ -11,7 +11,7 @@
 #                                             server seeded from test/fixtures and
 #                                             asserts test/golden/*.json   [tag: regression]
 #   test/integration/full_dispatch_test.dart  full-surface integration test over
-#                                             all 19 operations            [tag: integration]
+#                                             every operation              [tag: integration]
 #
 # Run everything:     dart test
 # Only regression:    dart test -t regression

@@ -1,7 +1,7 @@
 # Teltonika TCR100 MCP Server — Design
 
 **Package:** `teltonika_mcp` (part of the `mcp-collection` Dart workspace)
-**Status:** Implemented — all 19 operations built on the shared `mcp_core` package and a typed RutOS REST client, with unit + regression + integration tests. Several REST endpoints remain **(verify)** pending live-device validation.
+**Status:** Implemented — all 20 operations built on the shared `mcp_core` package and a typed RutOS REST client, with unit + regression + integration tests. Several REST endpoints remain **(verify)** pending live-device validation.
 **Target device:** Teltonika **TCR100** (RutOS), used as an LTE modem
 **Control surface:** RutOS **REST API** (firmware 7.x) — *REST only by design choice*
 
@@ -240,6 +240,21 @@ manual power-cycle. `data-usage` / `set-data-limit` protect a metered SIM.
 | `firmware-status` | `GET /system/fota/device/status` **(verify)** | — | installed firmware + whether an update is available |
 | `ping` | `POST /...` diagnostics ping **(verify)** | `host=8.8.8.8` | reachability/RTT from the router itself |
 
+### 5.6 System log (diagnostics)
+
+| Operation | Method · Endpoint | Params | Returns |
+| --- | --- | --- | --- |
+| `system-log` | `GET /system/logs` **(verify)** | `lines=100` (≤1000), `severity?`, `since?`, `until?`, `grep?`, `cursor?`, `newest_first=true` | recent system-log entries `[{timestamp, severity, source, message}]` plus page metadata (`returned`, `truncated`, `next_cursor`) |
+
+`system-log` is **read-only** and the assistant's window into *why* a change
+behaved as it did (e.g. why a band lock dropped the link). Output is **batched
+and paginated** so a noisy log never floods context: `lines` is clamped, long
+messages are truncated, and severity/time/grep filters plus a `cursor` narrow
+and page through history. The filter params mirror `journalctl` (the
+nix-infra-machine `journalctl` tool is the design reference); see
+[§8](#8-safety--confirmation-model) for the read-only filter-safety model. The
+RutOS log endpoint/fields are **(verify)**.
+
 ---
 
 ## 6. Signal quality reference
@@ -293,6 +308,15 @@ Additional guards:
   `band-status`) so the result reflects the device's actual new state.
 - **No destructive config wipes** in scope (no factory reset / no firmware flash
   via this server in v1).
+- **Read-only, bounded diagnostics.** `system-log` is non-disruptive and never
+  mutates journal state. Its output is **batched/paginated** via the shared
+  `mcp_core` pagination helpers (line clamp, per-message truncation, cursor
+  paging) so a large log can't flood the assistant's context, and its `grep`
+  filter is **injection-validated** by `mcp_core`'s `validateFilter` (rejecting
+  command chaining, shell expansion and `..`). This mirrors the read-only
+  command validator and output batching of the nix-infra-machine `journalctl`
+  tool.
+
 
 ---
 
