@@ -1,0 +1,6 @@
+{
+  "band_selection": "manual",
+  "bands": ["B3", "B7"],
+  "operator_selection": "auto",
+  "operator_code": "24001"
+}

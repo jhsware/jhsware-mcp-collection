@@ -1,0 +1,8 @@
+{
+  "model": "TCR100",
+  "firmware": "TCR1_R_00.07.06.3",
+  "serial": "1234567890",
+  "uptime": 123456,
+  "mem_usage": 42,
+  "cpu_usage": 7
+}
