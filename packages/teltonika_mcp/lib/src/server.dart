@@ -13,16 +13,18 @@ import 'operations/band.dart';
 import 'operations/connection.dart';
 import 'operations/data.dart';
 import 'operations/device.dart';
+import 'operations/logs.dart';
 import 'operations/signal.dart';
 import 'rutos/rest_client.dart';
 
-/// Builds the 19 operations (5 capability groups), binding handlers to [client].
+/// Builds the 20 operations (6 capability groups), binding handlers to [client].
 List<Operation> _buildOperations(RutosRestClient? client) => <Operation>[
       ...signalOperations(client),
       ...bandOperations(client),
       ...connectionOperations(client),
       ...dataFailoverOperations(client),
       ...deviceOperations(client),
+      ...logOperations(client),
     ];
 
 /// Builds the `teltonika` [OperationRouter], binding handlers to [client].
@@ -36,9 +38,9 @@ OperationRouter buildTeltonikaRouter({RutosRestClient? client}) {
     toolDescription:
         'Manage and optimise a Teltonika TCR100 LTE router via the RutOS REST '
         'API. Operations cover LTE signal/antenna tuning, band & operator '
-        'control, passthrough/bridge mode and WiFi, data usage, failover and '
-        'reboot. Operations that disrupt the live connection require '
-        'confirm: true.',
+        'control, passthrough/bridge mode and WiFi, data usage, failover, '
+        'reboot, and read-only system-log access for diagnostics. Operations '
+        'that disrupt the live connection require confirm: true.',
   )..registerAll(_buildOperations(client));
 }
 

@@ -8,10 +8,10 @@ String _text(CallToolResult result) =>
 
 void main() {
   group('teltonika operation surface', () {
-    test('exposes all 19 operations in order', () {
-      expect(teltonikaOperations, hasLength(19));
+    test('exposes all 20 operations in order', () {
+      expect(teltonikaOperations, hasLength(20));
       expect(teltonikaOperations.first, 'signal-status');
-      expect(teltonikaOperations.last, 'ping');
+      expect(teltonikaOperations.last, 'system-log');
       expect(
         teltonikaOperations,
         containsAll(<String>[
@@ -20,7 +20,7 @@ void main() {
           'connection-mode-status', 'set-connection-mode', 'wifi-status',
           'set-wifi', 'data-usage', 'set-data-limit', 'failover-status',
           'set-ping-reboot', 'reboot', 'device-status', 'firmware-status',
-          'ping',
+          'ping', 'system-log',
         ]),
       );
     });
