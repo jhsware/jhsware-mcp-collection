@@ -15,9 +15,10 @@ import 'operations/data.dart';
 import 'operations/device.dart';
 import 'operations/logs.dart';
 import 'operations/signal.dart';
+import 'operations/status.dart';
 import 'rutos/rest_client.dart';
 
-/// Builds the 20 operations (6 capability groups), binding handlers to [client].
+/// Builds the 23 operations (7 capability groups), binding handlers to [client].
 List<Operation> _buildOperations(RutosRestClient? client) => <Operation>[
       ...signalOperations(client),
       ...bandOperations(client),
@@ -25,6 +26,7 @@ List<Operation> _buildOperations(RutosRestClient? client) => <Operation>[
       ...dataFailoverOperations(client),
       ...deviceOperations(client),
       ...logOperations(client),
+      ...statusOperations(client),
     ];
 
 /// Builds the `teltonika` [OperationRouter], binding handlers to [client].
