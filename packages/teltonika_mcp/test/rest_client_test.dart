@@ -119,4 +119,23 @@ void main() {
     secure.close();
     insecure.close();
   });
+
+  test('getConfig and putConfig resolve to <section>/config', () async {
+    final seen = <String>[];
+    final fake = FakeHttpClient.handler((request) {
+      if (request.url.path == '/api/login') {
+        return FakeResponse.json(200, data: {
+          'data': {'token': 't', 'expires': 299},
+        });
+      }
+      seen.add(request.url.path);
+      return FakeResponse.json(200, data: {'data': <String, dynamic>{}});
+    });
+
+    final client = _client(_config(), fake);
+    await client.getConfig('system');
+    await client.putConfig('wireless', {'data': <dynamic>[]});
+
+    expect(seen, ['/api/v1/system/config', '/api/v1/wireless/config']);
+  });
 }

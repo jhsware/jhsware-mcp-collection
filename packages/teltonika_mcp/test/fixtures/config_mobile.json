@@ -1,0 +1,12 @@
+{
+  "data": [
+    {
+      ".name": "sim1",
+      "apn": "internet",
+      "pin": "1234",
+      "auth": "none",
+      "username": "",
+      "password": ""
+    }
+  ]
+}

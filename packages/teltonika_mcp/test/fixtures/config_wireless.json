@@ -1,0 +1,20 @@
+{
+  "data": [
+    {
+      ".name": "radio0",
+      "ssid": "TCR-Home",
+      "encryption": "psk2",
+      "wpa_psk": "s3cr3t-home-psk",
+      "channel": "auto",
+      "disabled": "0"
+    },
+    {
+      ".name": "radio1",
+      "ssid": "TCR-Guest",
+      "encryption": "psk2",
+      "key": "guestpass123",
+      "channel": "36",
+      "disabled": "1"
+    }
+  ]
+}
