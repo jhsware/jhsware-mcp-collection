@@ -60,3 +60,20 @@ OperationHandler notImplemented(String operation) {
         'endpoint mapping and the planned behaviour.',
       );
 }
+
+/// Builds an [Operation] whose handler is a [notImplemented] placeholder, while
+/// still declaring its real name/description/schema/disruptive flag so the tool
+/// surface stays complete.
+Operation pendingOperation(
+  String name,
+  String description, {
+  Map<String, JsonSchema> schema = const {},
+  bool disruptive = false,
+}) =>
+    Operation(
+      name: name,
+      description: description,
+      schema: schema,
+      disruptive: disruptive,
+      handler: notImplemented(name),
+    );
