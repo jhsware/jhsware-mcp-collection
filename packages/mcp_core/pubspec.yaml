@@ -3,8 +3,9 @@ description: >-
   Reusable building blocks for MCP servers in this workspace: tool-result
   helpers, an operation router with confirmation gating, server config/argument
   parsing, a JSON HTTP client (bearer auth, retry, self-signed TLS), a
-  token-session cache, a stdio bootstrap helper, and secret-safe logging.
-version: 0.3.0
+  token-session cache, a stdio bootstrap helper, secret-safe logging, a
+  passphrase secret codec, and canonical YAML I/O.
+version: 0.4.0
 publish_to: none
 resolution: workspace
 
@@ -14,6 +15,8 @@ environment:
 dependencies:
   mcp_dart: ^1.2.2
   http: ^1.2.0
+  yaml: ^3.1.3
+  pointycastle: ^3.7.3
 
 dev_dependencies:
   lints: ^6.0.0

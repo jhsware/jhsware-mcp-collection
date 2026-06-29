@@ -5,9 +5,12 @@ void main() {
   group('ServerConfig.parse', () {
     test('parses the "--flag value" form', () {
       final config = ServerConfig.parse([
-        '--host', 'router.local',
-        '--username', 'admin',
-        '--password', 'secret',
+        '--host',
+        'router.local',
+        '--username',
+        'admin',
+        '--password',
+        'secret',
       ]);
       expect(config.host, 'router.local');
       expect(config.username, 'admin');
@@ -77,9 +80,12 @@ void main() {
 
     test('toString redacts the password', () {
       final config = ServerConfig.parse([
-        '--host', 'h',
-        '--username', 'u',
-        '--password', 'topsecret',
+        '--host',
+        'h',
+        '--username',
+        'u',
+        '--password',
+        'topsecret',
       ]);
       expect(config.toString(), isNot(contains('topsecret')));
       expect(config.toString(), contains('***'));
@@ -87,11 +93,55 @@ void main() {
 
     test('strips a trailing slash and respects an explicit scheme in host', () {
       final config = ServerConfig.parse([
-        '--host', 'http://router.local/',
-        '--username', 'u',
-        '--password', 'p',
+        '--host',
+        'http://router.local/',
+        '--username',
+        'u',
+        '--password',
+        'p',
       ]);
       expect(config.baseUrl, 'http://router.local');
+    });
+
+    test('parses --backup-secret and redacts it in toString', () {
+      final config = ServerConfig.parse([
+        '--host',
+        'h',
+        '--username',
+        'u',
+        '--password',
+        'p',
+        '--backup-secret',
+        'pa55phrase',
+      ]);
+      expect(config.backupSecret, 'pa55phrase');
+      expect(config.toString(), isNot(contains('pa55phrase')));
+      expect(config.toString(), contains('***'));
+    });
+
+    test('reads the backup secret from the environment', () {
+      final config = ServerConfig.parse(
+        const [],
+        env: const {
+          'TELTONIKA_HOST': 'h',
+          'TELTONIKA_USERNAME': 'u',
+          'TELTONIKA_PASSWORD': 'p',
+          'TELTONIKA_BACKUP_SECRET': 'env-phrase',
+        },
+      );
+      expect(config.backupSecret, 'env-phrase');
+    });
+
+    test('the backup secret is optional (its absence is non-fatal)', () {
+      final config = ServerConfig.parse([
+        '--host',
+        'h',
+        '--username',
+        'u',
+        '--password',
+        'p',
+      ]);
+      expect(config.backupSecret, isNull);
     });
   });
 }
