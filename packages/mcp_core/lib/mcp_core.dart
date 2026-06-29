@@ -1,0 +1,19 @@
+/// Reusable building blocks for MCP servers in this workspace.
+///
+/// Import the public API with:
+///
+/// ```dart
+/// import 'package:mcp_core/mcp_core.dart';
+/// ```
+///
+/// Test-only helpers (an in-memory fake HTTP client) are exported separately
+/// from `package:mcp_core/testing.dart` so they never reach production code.
+library;
+
+export 'src/json_http_client.dart';
+export 'src/logging.dart';
+export 'src/operation_router.dart';
+export 'src/server_config.dart';
+export 'src/stdio_bootstrap.dart';
+export 'src/token_session.dart';
+export 'src/tool_results.dart';

@@ -9,10 +9,13 @@ environment:
   sdk: ^3.11.4
 
 workspace:
+  - packages/mcp_core
   - packages/teltonika_mcp
   - packages/unifi_mcp
 
 dependencies:
+  mcp_core:
+    path: packages/mcp_core
   teltonika_mcp:
     path: packages/teltonika_mcp
   unifi_mcp:
