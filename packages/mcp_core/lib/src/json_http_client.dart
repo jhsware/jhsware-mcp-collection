@@ -27,7 +27,7 @@ class AuthFailure extends HttpClientException {
 class HttpFailure extends HttpClientException {
   /// Creates an [HttpFailure] for [statusCode] carrying the response [body].
   HttpFailure(this.statusCode, this.body, {String? message})
-      : super(message ?? 'HTTP $statusCode');
+    : super(message ?? 'HTTP $statusCode');
 
   /// The HTTP status code.
   final int statusCode;
@@ -63,11 +63,11 @@ class JsonHttpClient {
     this.timeout = const Duration(seconds: 30),
     bool insecureTls = false,
     http.Client? httpClient,
-  })  : _baseUrl = baseUrl.endsWith('/')
-            ? baseUrl.substring(0, baseUrl.length - 1)
-            : baseUrl,
-        _client = httpClient ?? _defaultClient(insecureTls),
-        _ownsClient = httpClient == null;
+  }) : _baseUrl = baseUrl.endsWith('/')
+           ? baseUrl.substring(0, baseUrl.length - 1)
+           : baseUrl,
+       _client = httpClient ?? _defaultClient(insecureTls),
+       _ownsClient = httpClient == null;
 
   final String _baseUrl;
 
@@ -91,32 +91,28 @@ class JsonHttpClient {
   Future<Map<String, dynamic>> getJson(
     String path, {
     Map<String, String>? headers,
-  }) =>
-      _send('GET', path, headers: headers);
+  }) => _send('GET', path, headers: headers);
 
   /// Performs a JSON `POST` against [path].
   Future<Map<String, dynamic>> postJson(
     String path, {
     Object? body,
     Map<String, String>? headers,
-  }) =>
-      _send('POST', path, body: body, headers: headers);
+  }) => _send('POST', path, body: body, headers: headers);
 
   /// Performs a JSON `PUT` against [path].
   Future<Map<String, dynamic>> putJson(
     String path, {
     Object? body,
     Map<String, String>? headers,
-  }) =>
-      _send('PUT', path, body: body, headers: headers);
+  }) => _send('PUT', path, body: body, headers: headers);
 
   /// Performs a JSON `DELETE` against [path].
   Future<Map<String, dynamic>> deleteJson(
     String path, {
     Object? body,
     Map<String, String>? headers,
-  }) =>
-      _send('DELETE', path, body: body, headers: headers);
+  }) => _send('DELETE', path, body: body, headers: headers);
 
   Future<Map<String, dynamic>> _send(
     String method,

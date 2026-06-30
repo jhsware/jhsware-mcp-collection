@@ -1,0 +1,24 @@
+api_version: v1
+created_at: "2026-01-02T03:04:05.000Z"
+device:
+  firmware: RUTX_R_00.07.06
+  model: TCR100
+  serial: "****6789"
+encryption:
+  iterations: 200000
+  kdf: PBKDF2-HMAC-SHA256
+  mode: per-field
+  salt: "BwcHBwcHBwcHBwcHBwcHBw=="
+  verifier: "ENC[v1:CQkJCQkJCQkJCQkJgCnKu9xteMzSfTywTEvgi7S8trQxDsgvaOC21b1xGRjTFk6c1uJeqw==]"
+files:
+  -
+    encrypted_field_count: 2
+    name: wireless.yaml
+    section: wireless
+    sha256: "57620abeb474822911fc8585f0edf24ad090be2ce34aa2a0d001b4784451bded"
+  -
+    encrypted_field_count: 0
+    name: system.yaml
+    section: system
+    sha256: "487461994c45653ce0fb976bcedcce74cb1800330e199dd97d0843ad3bee45d7"
+schema_version: 1

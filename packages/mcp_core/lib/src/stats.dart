@@ -22,14 +22,14 @@ class Stats {
 
   /// An empty summary: [count] is `0` and every aggregate is `null`.
   const Stats.empty()
-      : count = 0,
-        min = null,
-        max = null,
-        avg = null,
-        p50 = null,
-        p95 = null,
-        stddev = null,
-        jitter = null;
+    : count = 0,
+      min = null,
+      max = null,
+      avg = null,
+      p50 = null,
+      p95 = null,
+      stddev = null,
+      jitter = null;
 
   /// The number of samples summarised.
   final int count;
@@ -63,15 +63,15 @@ class Stats {
   ///
   /// All keys are always present; values are `null` when undefined.
   Map<String, dynamic> toJson() => {
-        'count': count,
-        'min': min,
-        'max': max,
-        'avg': avg,
-        'p50': p50,
-        'p95': p95,
-        'stddev': stddev,
-        'jitter': jitter,
-      };
+    'count': count,
+    'min': min,
+    'max': max,
+    'avg': avg,
+    'p50': p50,
+    'p95': p95,
+    'stddev': stddev,
+    'jitter': jitter,
+  };
 
   @override
   String toString() => 'Stats(${toJson()})';

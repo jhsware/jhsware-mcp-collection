@@ -7,18 +7,22 @@ String _text(CallToolResult result) =>
 
 OperationRouter _router() {
   return OperationRouter(toolName: 'demo', toolDescription: 'demo tool')
-    ..register(Operation(
-      name: 'read',
-      description: 'read a value',
-      schema: {'id': JsonSchema.string(description: 'the id')},
-      handler: (args) async => textResult('read:${args['id']}'),
-    ))
-    ..register(Operation(
-      name: 'reboot',
-      description: 'reboot the device',
-      disruptive: true,
-      handler: (args) async => textResult('rebooted'),
-    ));
+    ..register(
+      Operation(
+        name: 'read',
+        description: 'read a value',
+        schema: {'id': JsonSchema.string(description: 'the id')},
+        handler: (args) async => textResult('read:${args['id']}'),
+      ),
+    )
+    ..register(
+      Operation(
+        name: 'reboot',
+        description: 'reboot the device',
+        disruptive: true,
+        handler: (args) async => textResult('rebooted'),
+      ),
+    );
 }
 
 void main() {
@@ -41,31 +45,38 @@ void main() {
     test('register rejects duplicate operation names', () {
       final router = _router();
       expect(
-        () => router.register(Operation(
-          name: 'read',
-          description: 'dupe',
-          handler: (_) async => textResult('x'),
-        )),
+        () => router.register(
+          Operation(
+            name: 'read',
+            description: 'dupe',
+            handler: (_) async => textResult('x'),
+          ),
+        ),
         throwsArgumentError,
       );
     });
 
-    test('dispatch returns an actionable error when operation is missing',
-        () async {
-      final result = await _router().dispatch(<String, dynamic>{});
-      expect(_text(result), contains('operation parameter is required'));
-    });
+    test(
+      'dispatch returns an actionable error when operation is missing',
+      () async {
+        final result = await _router().dispatch(<String, dynamic>{});
+        expect(_text(result), contains('operation parameter is required'));
+      },
+    );
 
-    test('dispatch returns an actionable error for an unknown operation',
-        () async {
-      final result =
-          await _router().dispatch({'operation': 'nope'});
-      expect(_text(result), contains('Unknown operation "nope"'));
-    });
+    test(
+      'dispatch returns an actionable error for an unknown operation',
+      () async {
+        final result = await _router().dispatch({'operation': 'nope'});
+        expect(_text(result), contains('Unknown operation "nope"'));
+      },
+    );
 
     test('dispatch routes to the matching handler', () async {
-      final result =
-          await _router().dispatch({'operation': 'read', 'id': '42'});
+      final result = await _router().dispatch({
+        'operation': 'read',
+        'id': '42',
+      });
       expect(_text(result), 'read:42');
     });
 
@@ -75,8 +86,10 @@ void main() {
     });
 
     test('disruptive operation with confirm executes', () async {
-      final result =
-          await _router().dispatch({'operation': 'reboot', 'confirm': true});
+      final result = await _router().dispatch({
+        'operation': 'reboot',
+        'confirm': true,
+      });
       expect(_text(result), 'rebooted');
     });
 

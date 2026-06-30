@@ -33,18 +33,23 @@ RutosRestClient _server() {
   final systemLog = _fx('system_log');
   final uplink = _fx('uplink_status');
 
-  FakeResponse list(Object item) =>
-      FakeResponse.json(200, data: {
-        'data': [item],
-      });
+  FakeResponse list(Object item) => FakeResponse.json(
+    200,
+    data: {
+      'data': [item],
+    },
+  );
   final ok = FakeResponse.json(200, data: {'success': true});
 
   final fake = FakeHttpClient.handler((request) {
     final path = request.url.path;
     if (path == '/api/login') {
-      return FakeResponse.json(200, data: {
-        'data': {'token': 't', 'expires': 299},
-      });
+      return FakeResponse.json(
+        200,
+        data: {
+          'data': {'token': 't', 'expires': 299},
+        },
+      );
     }
     switch (path) {
       case '/api/v1/modems/status':
@@ -61,6 +66,19 @@ RutosRestClient _server() {
         return FakeResponse.json(200, data: {'data': wireless});
       case '/api/v1/wireless/config':
         return ok;
+      case '/api/v1/system/config':
+        // A backup section that carries a plaintext secret, to exercise the
+        // save-state encryption / refuse-without-secret paths end-to-end.
+        return request.method == 'PUT'
+            ? ok
+            : FakeResponse.json(
+                200,
+                data: {
+                  'data': [
+                    {'password': 'plain-secret', 'hostname': 'router'},
+                  ],
+                },
+              );
       case '/api/v1/mobile/usage':
         return list(dataUsage);
       case '/api/v1/mobile/data-limit':
@@ -95,8 +113,11 @@ RutosRestClient _server() {
 Future<CallToolResult> _dispatch(Map<String, dynamic> args) =>
     buildTeltonikaRouter(client: _server()).dispatch(args);
 
-/// Valid arguments for the happy path of every operation.
-const Map<String, Map<String, dynamic>> _happyPath = {
+/// Valid arguments for the happy path of every device-backed operation.
+///
+/// The filesystem-backed state operations need a target directory, so their
+/// entries are added at runtime in [main] (see `happyPath`).
+const Map<String, Map<String, dynamic>> _baseHappyPath = {
   'signal-status': {},
   'signal-sample': {'samples': 1, 'interval_ms': 0},
   'serving-cell': {},
@@ -127,8 +148,35 @@ const Map<String, Map<String, dynamic>> _happyPath = {
 };
 
 void main() {
+  final backupDir = Directory.systemTemp.createTempSync('teltonika_dispatch_');
+  tearDownAll(() {
+    if (backupDir.existsSync()) backupDir.deleteSync(recursive: true);
+  });
+
+  // An unencrypted backup the restore-state dry-run can read. The `wireless`
+  // section from the mock holds no secrets, so no backup secret is needed.
+  setUpAll(() async {
+    await _dispatch({
+      'operation': 'save-state',
+      'path': '${backupDir.path}/restore_src',
+      'sections': 'wireless',
+      'overwrite': true,
+    });
+  });
+
+  // The full happy-path map, including the filesystem-backed state operations.
+  final happyPath = <String, Map<String, dynamic>>{
+    ..._baseHappyPath,
+    'save-state': {
+      'path': '${backupDir.path}/save_out',
+      'sections': 'wireless',
+      'overwrite': true,
+    },
+    'restore-state': {'path': '${backupDir.path}/restore_src', 'dry_run': true},
+  };
+
   test('every operation has a happy-path entry', () {
-    expect(_happyPath.keys.toSet(), teltonikaOperations.toSet());
+    expect(happyPath.keys.toSet(), teltonikaOperations.toSet());
   });
 
   group('happy path', () {
@@ -136,11 +184,14 @@ void main() {
       test('$operation succeeds against the mock server', () async {
         final args = <String, dynamic>{
           'operation': operation,
-          ...?_happyPath[operation],
+          ...?happyPath[operation],
         };
         final result = await _dispatch(args);
-        expect(_text(result), isNot(startsWith('Error:')),
-            reason: '$operation returned an error: ${_text(result)}');
+        expect(
+          _text(result),
+          isNot(startsWith('Error:')),
+          reason: '$operation returned an error: ${_text(result)}',
+        );
         expect(_text(result), isNot(contains('not implemented')));
         expect(_text(result), isNot(contains('not configured')));
       });
@@ -152,7 +203,7 @@ void main() {
       test('$operation without confirm is gated', () async {
         final args = <String, dynamic>{
           'operation': operation,
-          ...?_happyPath[operation],
+          ...?happyPath[operation],
         }..remove('confirm');
         final result = await _dispatch(args);
         expect(_text(result), contains('disrupts the live system'));
@@ -160,22 +211,122 @@ void main() {
     }
   });
 
+  group('state backup & restore (end-to-end)', () {
+    Future<CallToolResult> dispatchWith(
+      Map<String, dynamic> args, {
+      String? secret,
+    }) => buildTeltonikaRouter(
+      client: _server(),
+      backupSecret: secret,
+    ).dispatch(args);
+
+    test(
+      'save-state then restore-state round-trips through the router',
+      () async {
+        final dir = '${backupDir.path}/e2e_roundtrip';
+        final save = await dispatchWith({
+          'operation': 'save-state',
+          'path': dir,
+          'sections': 'system',
+          'overwrite': true,
+        }, secret: 'pw');
+        expect(_text(save), isNot(startsWith('Error:')), reason: _text(save));
+        expect(_text(save), contains('"encrypted": true'));
+
+        final dryRun = await dispatchWith({
+          'operation': 'restore-state',
+          'path': dir,
+          'dry_run': true,
+        }, secret: 'pw');
+        expect(
+          _text(dryRun),
+          isNot(startsWith('Error:')),
+          reason: _text(dryRun),
+        );
+        expect(_text(dryRun), contains('"dry_run": true'));
+
+        final apply = await dispatchWith({
+          'operation': 'restore-state',
+          'path': dir,
+          'confirm': true,
+        }, secret: 'pw');
+        expect(_text(apply), isNot(startsWith('Error:')), reason: _text(apply));
+        expect(_text(apply), contains('"applied": true'));
+      },
+    );
+
+    test(
+      'save-state refuses a secret section without a backup secret',
+      () async {
+        final dir = '${backupDir.path}/e2e_refuse';
+        final result = await dispatchWith({
+          'operation': 'save-state',
+          'path': dir,
+          'sections': 'system',
+          'overwrite': true,
+        });
+        expect(_text(result), startsWith('Error:'));
+        expect(_text(result), contains('backup secret'));
+        expect(Directory(dir).existsSync(), isFalse);
+      },
+    );
+
+    test('restore-state without confirm is gated by the handler', () async {
+      final dir = '${backupDir.path}/e2e_gate';
+      await dispatchWith({
+        'operation': 'save-state',
+        'path': dir,
+        'sections': 'system',
+        'overwrite': true,
+      }, secret: 'pw');
+      final result = await dispatchWith({
+        'operation': 'restore-state',
+        'path': dir,
+      }, secret: 'pw');
+      expect(_text(result), startsWith('Error:'));
+      expect(_text(result), contains('confirm'));
+    });
+
+    test('restore-state with the wrong passphrase fails fast', () async {
+      final dir = '${backupDir.path}/e2e_wrongpass';
+      await dispatchWith({
+        'operation': 'save-state',
+        'path': dir,
+        'sections': 'system',
+        'overwrite': true,
+      }, secret: 'right-pass');
+      final result = await dispatchWith({
+        'operation': 'restore-state',
+        'path': dir,
+        'confirm': true,
+      }, secret: 'wrong-pass');
+      expect(_text(result), startsWith('Error:'));
+      expect(_text(result), contains('secret is incorrect'));
+    });
+  });
+
   group('error paths', () {
     test('set-band requires bands', () async {
-      final result =
-          await _dispatch({'operation': 'set-band', 'confirm': true});
+      final result = await _dispatch({
+        'operation': 'set-band',
+        'confirm': true,
+      });
       expect(_text(result), contains('required'));
     });
 
     test('set-operator requires operator_code', () async {
-      final result =
-          await _dispatch({'operation': 'set-operator', 'confirm': true});
+      final result = await _dispatch({
+        'operation': 'set-operator',
+        'confirm': true,
+      });
       expect(_text(result), contains('required'));
     });
 
     test('set-connection-mode requires a mode', () async {
-      final result = await _dispatch(
-          {'operation': 'set-connection-mode', 'confirm': true});
+      final result = await _dispatch({
+        'operation': 'set-connection-mode',
+        'confirm': true,
+      });
       expect(_text(result), contains('required'));
     });
 
@@ -187,6 +338,16 @@ void main() {
     test('set-data-limit requires limit_mb', () async {
       final result = await _dispatch({'operation': 'set-data-limit'});
       expect(_text(result), contains('required'));
+    });
+
+    test('save-state requires a path', () async {
+      final result = await _dispatch({'operation': 'save-state'});
+      expect(_text(result), contains('path'));
+    });
+
+    test('restore-state requires a path', () async {
+      final result = await _dispatch({'operation': 'restore-state'});
+      expect(_text(result), contains('path'));
     });
 
     test('an unknown operation is rejected', () async {

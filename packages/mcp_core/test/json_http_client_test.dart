@@ -28,18 +28,23 @@ void main() {
       final fake = FakeHttpClient.queue([
         FakeResponse.json(200, data: {'created': true}),
       ]);
-      final client =
-          JsonHttpClient(baseUrl: 'https://device.local', httpClient: fake);
+      final client = JsonHttpClient(
+        baseUrl: 'https://device.local',
+        httpClient: fake,
+      );
 
-      expect(await client.postJson('/api/items', body: {'name': 'x'}),
-          {'created': true});
+      expect(await client.postJson('/api/items', body: {'name': 'x'}), {
+        'created': true,
+      });
       expect(fake.requests.single.body, '{"name":"x"}');
     });
 
     test('an empty response body decodes to an empty map', () async {
       final fake = FakeHttpClient.queue([FakeResponse(204)]);
-      final client =
-          JsonHttpClient(baseUrl: 'https://device.local', httpClient: fake);
+      final client = JsonHttpClient(
+        baseUrl: 'https://device.local',
+        httpClient: fake,
+      );
 
       expect(await client.deleteJson('/api/items/1'), isEmpty);
     });
@@ -48,8 +53,10 @@ void main() {
       final fake = FakeHttpClient.queue([
         FakeResponse.json(200, data: [1, 2, 3]),
       ]);
-      final client =
-          JsonHttpClient(baseUrl: 'https://device.local', httpClient: fake);
+      final client = JsonHttpClient(
+        baseUrl: 'https://device.local',
+        httpClient: fake,
+      );
 
       expect(await client.getJson('/api/list'), {
         'data': [1, 2, 3],
@@ -90,17 +97,23 @@ void main() {
       );
 
       await expectLater(
-          client.getJson('/api/secure'), throwsA(isA<AuthFailure>()));
+        client.getJson('/api/secure'),
+        throwsA(isA<AuthFailure>()),
+      );
       expect(fake.requestCount, 2);
     });
 
     test('does not retry when there is no token provider', () async {
       final fake = FakeHttpClient.handler((_) => FakeResponse(401));
-      final client =
-          JsonHttpClient(baseUrl: 'https://device.local', httpClient: fake);
+      final client = JsonHttpClient(
+        baseUrl: 'https://device.local',
+        httpClient: fake,
+      );
 
       await expectLater(
-          client.getJson('/api/secure'), throwsA(isA<AuthFailure>()));
+        client.getJson('/api/secure'),
+        throwsA(isA<AuthFailure>()),
+      );
       expect(fake.requestCount, 1);
     });
   });
@@ -108,14 +121,18 @@ void main() {
   group('JsonHttpClient error mapping', () {
     test('maps a 500 to HttpFailure carrying status and body', () async {
       final fake = FakeHttpClient.queue([FakeResponse(500, body: 'boom')]);
-      final client =
-          JsonHttpClient(baseUrl: 'https://device.local', httpClient: fake);
+      final client = JsonHttpClient(
+        baseUrl: 'https://device.local',
+        httpClient: fake,
+      );
 
       await expectLater(
         client.getJson('/api/x'),
-        throwsA(isA<HttpFailure>()
-            .having((e) => e.statusCode, 'statusCode', 500)
-            .having((e) => e.body, 'body', 'boom')),
+        throwsA(
+          isA<HttpFailure>()
+              .having((e) => e.statusCode, 'statusCode', 500)
+              .having((e) => e.body, 'body', 'boom'),
+        ),
       );
     });
   });
@@ -133,15 +150,19 @@ void main() {
       );
 
       await expectLater(
-          client.getJson('/api/slow'), throwsA(isA<TimeoutException>()));
+        client.getJson('/api/slow'),
+        throwsA(isA<TimeoutException>()),
+      );
     });
   });
 
   group('JsonHttpClient TLS flag', () {
     test('builds a usable client whether or not insecureTls is set', () {
       final secure = JsonHttpClient(baseUrl: 'https://device.local');
-      final insecure =
-          JsonHttpClient(baseUrl: 'https://device.local', insecureTls: true);
+      final insecure = JsonHttpClient(
+        baseUrl: 'https://device.local',
+        insecureTls: true,
+      );
       expect(secure, isNotNull);
       expect(insecure, isNotNull);
       secure.close();

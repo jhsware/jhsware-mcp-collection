@@ -9,11 +9,21 @@
   TLS, `/api/<version>` prefix) built on the shared `mcp_core` package, plus
   typed models (modem status/config, interface config, wireless, data usage,
   failover, device, firmware) and LTE signal-quality ratings.
-- 23 `teltonika` operations across seven groups — signal & antenna, band &
+- 25 `teltonika` operations across eight groups — signal & antenna, band &
   operator, connection mode & WiFi, data/failover/recovery, device &
-  diagnostics, a read-only **system log**, and **verification / read-back
-  status** — with confirm-gating on disruptive operations and read-back after
-  mutations where practical.
+  diagnostics, a read-only **system log**, **verification / read-back status**,
+  and **state backup & restore** — with confirm-gating on disruptive operations
+  and read-back after mutations where practical.
+- `save-state` / `restore-state` (encrypted, human-readable multi-file YAML
+  config backups): `save-state` reads each config section, encrypts sensitive
+  leaf values **in place** (per-field AES-GCM under a PBKDF2-derived key via the
+  new `mcp_core` `SecretCodec`), leaves already-hashed values as-is, and writes
+  `<section>.yaml` + a `manifest.yaml` (KDF salt, verifier, per-file sha256);
+  with secrets present but no `--backup-secret` / `TELTONIKA_BACKUP_SECRET` it
+  refuses rather than writing plaintext. `restore-state` verifies the manifest
+  (verifier + per-file checksum), decrypts, previews under `dry_run`, and
+  re-applies sections in a safe order only with `confirm: true`. The backup
+  `<section>/config` endpoints are marked **(verify)**.
 - `system-log` (read-only): batched/paginated system-log access (lines clamp,
   severity/since/until/grep filters, cursor paging, per-message truncation)
   built on the new `mcp_core` pagination + injection-safe filter helpers; the

@@ -17,11 +17,18 @@ file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.
   stddev/jitter) and an injectable `Clock`/`SystemClock` with a `measure()`
   timing helper, plus a `FakeClock` test double, for metric aggregation and
   deterministic time-controlled tests.
-- `teltonika_mcp` package: full implementation of all 23 operations for the
+- `mcp_core`: reusable foundations for encrypted, human-readable state backups —
+  a passphrase `SecretCodec` (PBKDF2-HMAC-SHA256 + AES-GCM-256) emitting
+  `ENC[v1:...]` tokens, a `verifier()`/`sha256Hex` integrity toolkit, canonical
+  YAML I/O (`writeYaml`/`readYaml`/`yamlToPlain`), and an optional `backupSecret`
+  on `ServerConfig` (`--backup-secret` / `${PREFIX}_BACKUP_SECRET`).
+- `teltonika_mcp` package: full implementation of all 25 operations for the
   Teltonika TCR100 (RutOS REST API) on top of `mcp_core`, with unit, golden
   regression and integration tests — including read-only `system-log`
-  (batched/paginated) and `modem-status` / `antenna-status` / `uplink-status`
-  read-backs, all on the single `teltonika` tool.
+  (batched/paginated), `modem-status` / `antenna-status` / `uplink-status`
+  read-backs, and encrypted `save-state` / `restore-state` config backup
+  (per-field-encrypted, human-readable multi-file YAML with a verified,
+  dry-run-able, confirm-gated restore), all on the single `teltonika` tool.
 - `netquality_mcp` package: a connectivity quality/stability MCP server — the
   single `netquality` tool with nine operations: spot mode (`latency`, `dns`,
   `download`, `upload`, `spot-check`) and a background stability monitor

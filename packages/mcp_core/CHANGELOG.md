@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.4.0
+
+- Add `SecretCodec`: passphrase-based authenticated encryption (PBKDF2-HMAC-
+  SHA256 key derivation + AES-GCM-256) for individual secret values, emitting
+  self-describing `ENC[v1:<base64(nonce|ciphertext|tag)>]` tokens. Includes an
+  injectable salt/nonce source for deterministic tests, a `newSalt()` generator,
+  a known-marker `verifier()`/`matchesVerifier()` for passphrase pre-checks, and
+  a `sha256Hex` digest helper for per-file integrity checks. Implemented with
+  `pointycastle` (chosen over `package:cryptography` because the codec exposes a
+  synchronous `encrypt`/`decrypt` API).
+- Add canonical YAML I/O (`writeYaml`/`readYaml`/`yamlToPlain`): a deterministic
+  block-style emitter (sorted map keys, conservative quoting of reserved words,
+  numeric-looking strings and `ENC[...]` tokens) plus parse-to-plain helpers, so
+  backups are human-readable, diffable and round-trippable.
+- `ServerConfig`: add an optional `backupSecret` (`--backup-secret` /
+  `${envPrefix}_BACKUP_SECRET`), redacted in `toString()`. Existing required
+  host/username/password parsing and behaviour are unchanged.
+- New dependencies: `pointycastle` and `yaml`.
+
 ## 0.3.0
 
 - Add `summarize()`/`Stats`: a reusable numeric-series summary (count, min,

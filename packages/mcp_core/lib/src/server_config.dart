@@ -13,6 +13,7 @@ class ServerConfig {
     this.insecureTls = false,
     this.apiVersion,
     this.scheme = 'https',
+    this.backupSecret,
   });
 
   /// The device host (may include a scheme; otherwise [scheme] is prepended).
@@ -33,6 +34,13 @@ class ServerConfig {
   /// The URL scheme used when [host] does not already include one.
   final String scheme;
 
+  /// An optional passphrase used to encrypt/decrypt sensitive values in state
+  /// backups (e.g. the `save-state`/`restore-state` operations).
+  ///
+  /// Optional: servers that do not perform encrypted backups simply ignore it.
+  /// It is redacted in [toString] and must never be logged.
+  final String? backupSecret;
+
   /// The base URL derived from [scheme] and [host], without a trailing slash.
   String get baseUrl {
     final withScheme = host.contains('://') ? host : '$scheme://$host';
@@ -44,10 +52,14 @@ class ServerConfig {
   /// Parses [args] (CLI) with environment-variable fallbacks.
   ///
   /// Supports both `--flag value` and `--flag=value`. Recognised flags:
-  /// `--host`, `--username`, `--password`, `--insecure-tls`, `--api-version`.
-  /// Environment fallbacks use [envPrefix] (default `TELTONIKA`), e.g.
-  /// `TELTONIKA_HOST`, `TELTONIKA_USERNAME`, `TELTONIKA_PASSWORD`,
-  /// `TELTONIKA_INSECURE_TLS`, `TELTONIKA_API_VERSION`.
+  /// `--host`, `--username`, `--password`, `--insecure-tls`, `--api-version`,
+  /// `--backup-secret`. Environment fallbacks use [envPrefix] (default
+  /// `TELTONIKA`), e.g. `TELTONIKA_HOST`, `TELTONIKA_USERNAME`,
+  /// `TELTONIKA_PASSWORD`, `TELTONIKA_INSECURE_TLS`, `TELTONIKA_API_VERSION`,
+  /// `TELTONIKA_BACKUP_SECRET`.
+  ///
+  /// `--backup-secret` (and `${envPrefix}_BACKUP_SECRET`) is optional and is
+  /// not part of the required-configuration check.
   ///
   /// Throws a [FormatException] if host, username, or password is missing.
   factory ServerConfig.parse(
@@ -91,6 +103,7 @@ class ServerConfig {
     final username = pick('username', 'USERNAME');
     final password = pick('password', 'PASSWORD');
     final apiVersion = pick('api-version', 'API_VERSION');
+    final backupSecret = pick('backup-secret', 'BACKUP_SECRET');
     final insecureTls =
         insecureFlag || _truthy(environment['${envPrefix}_INSECURE_TLS']);
 
@@ -113,6 +126,7 @@ class ServerConfig {
       password: password!,
       insecureTls: insecureTls,
       apiVersion: apiVersion,
+      backupSecret: backupSecret,
     );
   }
 
@@ -126,7 +140,8 @@ class ServerConfig {
   }
 
   @override
-  String toString() => 'ServerConfig(host: $host, username: $username, '
+  String toString() =>
+      'ServerConfig(host: $host, username: $username, '
       'password: ${redact(password)}, insecureTls: $insecureTls, '
-      'apiVersion: $apiVersion)';
+      'apiVersion: $apiVersion, backupSecret: ${redact(backupSecret)})';
 }

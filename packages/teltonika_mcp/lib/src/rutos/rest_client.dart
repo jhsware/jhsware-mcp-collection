@@ -127,6 +127,27 @@ class RutosRestClient {
             _http.putJson(_apiPath(path), body: body, headers: headers),
       );
 
+  /// `GET`s the full UCI configuration for a backup [section].
+  ///
+  /// Resolves to `GET /api/<version>/<section>/config`, reusing the same auth,
+  /// single re-auth retry and `/api/<version>` prefix as [getJson]. Used by
+  /// `save-state` to capture each section.
+  ///
+  /// TODO(verify): the `<section>/config` resources are not yet confirmed
+  /// against a live TCR100 — see `backup/config_sections.dart` and design §3.
+  Future<Map<String, dynamic>> getConfig(String section) =>
+      getJson('$section/config');
+
+  /// `PUT`s [body] as the full UCI configuration for a backup [section].
+  ///
+  /// Resolves to `PUT /api/<version>/<section>/config`, reusing the same auth
+  /// and prefix as [putJson]. Used by `restore-state` to re-apply each section.
+  ///
+  /// TODO(verify): the `<section>/config` resources are not yet confirmed
+  /// against a live TCR100 — see `backup/config_sections.dart` and design §3.
+  Future<Map<String, dynamic>> putConfig(String section, Object body) =>
+      putJson('$section/config', body: body);
+
   /// Whether a valid session token is currently cached.
   bool get isAuthenticated => _session.hasValidToken;
 

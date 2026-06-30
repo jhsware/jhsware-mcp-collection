@@ -1,0 +1,15 @@
+{
+  "data": [
+    {
+      ".name": "system",
+      "hostname": "TCR100",
+      "timezone": "UTC",
+      "log_size": "64"
+    },
+    {
+      ".name": "admin",
+      "username": "admin",
+      "password": "$6$Xy9Salt$3Jq0abcdefghIJKLMNopqrstUVWXyz0123456789hashtail/"
+    }
+  ]
+}
