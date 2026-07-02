@@ -1,3 +1,4 @@
+import 'flag_args.dart';
 import 'logging.dart';
 
 /// Connection settings for an MCP server that talks to an HTTP device or API.
@@ -61,6 +62,12 @@ class ServerConfig {
   /// `--backup-secret` (and `${envPrefix}_BACKUP_SECRET`) is optional and is
   /// not part of the required-configuration check.
   ///
+  /// A `--flag` immediately followed by another `--flag` is treated as having no
+  /// value (see [parseFlagArgs]), so `--host --username admin` leaves host
+  /// unset. Secrets passed as CLI flags (e.g. `--password`) are visible in
+  /// process listings; prefer the environment fallbacks (`${envPrefix}_PASSWORD`
+  /// etc.).
+  ///
   /// Throws a [FormatException] if host, username, or password is missing.
   factory ServerConfig.parse(
     List<String> args, {
@@ -68,33 +75,9 @@ class ServerConfig {
     String envPrefix = 'TELTONIKA',
   }) {
     final environment = env ?? const <String, String>{};
-    final parsed = <String, String>{};
-    var insecureFlag = false;
-
-    String? pendingKey;
-    for (final arg in args) {
-      if (pendingKey != null) {
-        parsed[pendingKey] = arg;
-        pendingKey = null;
-        continue;
-      }
-      if (!arg.startsWith('--')) continue;
-      final body = arg.substring(2);
-      final eq = body.indexOf('=');
-      if (eq >= 0) {
-        final key = body.substring(0, eq);
-        final value = body.substring(eq + 1);
-        if (key == 'insecure-tls') {
-          insecureFlag = value.toLowerCase() != 'false';
-        } else {
-          parsed[key] = value;
-        }
-      } else if (body == 'insecure-tls') {
-        insecureFlag = true;
-      } else {
-        pendingKey = body;
-      }
-    }
+    final scan = parseFlagArgs(args, booleanFlags: const <String>{'insecure-tls'});
+    final parsed = scan.scalars;
+    final insecureFlag = scan.booleans.contains('insecure-tls');
 
     String? pick(String flag, String envSuffix) =>
         parsed[flag] ?? environment['${envPrefix}_$envSuffix'];

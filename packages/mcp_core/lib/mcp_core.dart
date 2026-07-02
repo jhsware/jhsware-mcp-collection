@@ -13,6 +13,7 @@ library;
 
 export 'src/clock.dart';
 export 'src/filter_safety.dart';
+export 'src/flag_args.dart';
 export 'src/json_http_client.dart';
 export 'src/logging.dart';
 export 'src/operation_router.dart';

@@ -143,5 +143,30 @@ void main() {
       ]);
       expect(config.backupSecret, isNull);
     });
+
+    test('a --flag followed by another --flag does not consume it', () {
+      // `--host` has no value; it must NOT swallow `--username` as its value.
+      // host is therefore missing while username is parsed normally.
+      try {
+        ServerConfig.parse(['--host', '--username', 'admin', '--password', 'p']);
+        fail('expected a FormatException for the missing host');
+      } on FormatException catch (e) {
+        expect(e.message, contains('--host'));
+        expect(e.message, isNot(contains('--username')));
+      }
+    });
+
+    test('--insecure-tls=false stays false', () {
+      final config = ServerConfig.parse([
+        '--host',
+        'h',
+        '--username',
+        'u',
+        '--password',
+        'p',
+        '--insecure-tls=false',
+      ]);
+      expect(config.insecureTls, isFalse);
+    });
   });
 }
