@@ -178,4 +178,74 @@ void main() {
     expect(_text(result), startsWith('Error:'));
     expect(_text(result), contains('not configured'));
   });
+
+  test('stores only the config payload, unwrapping a response envelope', () async {
+    const enveloped = {
+      'success': true,
+      'data': {'PermitRootLogin': 'off', 'Port': '22'},
+    };
+    const bare = {'enabled': '1', 'server': 'pool.ntp.org'};
+    final fake = FakeHttpClient.handler((request) {
+      final path = request.url.path;
+      if (path == '/api/login') {
+        return FakeResponse.json(200, data: {
+          'data': {'token': 't', 'expires': 299},
+        });
+      }
+      switch (path) {
+        case '/api/v1/dropbear/config':
+          return FakeResponse.json(200, data: enveloped);
+        case '/api/v1/ntpclient/config':
+          return FakeResponse.json(200, data: bare);
+      }
+      return FakeResponse(404, body: 'no $path');
+    });
+    final cfg = ServerConfig(host: 'r', username: 'u', password: 'p');
+    final client = RutosRestClient(
+      config: cfg,
+      httpClient: JsonHttpClient(baseUrl: cfg.baseUrl, httpClient: fake),
+    );
+    final op = _saveOp(client: client);
+    final result = await op.handler({
+      'path': '${tmp.path}/b',
+      'sections': 'dropbear,ntpclient',
+    });
+    expect(_text(result), isNot(startsWith('Error:')), reason: _text(result));
+
+    // Enveloped section: only the inner payload is stored (no envelope wrapper).
+    final dropbear = File('${tmp.path}/b/dropbear.yaml').readAsStringSync();
+    expect(dropbear, contains('PermitRootLogin'));
+    expect(dropbear, contains('Port'));
+    expect(dropbear, isNot(contains('success')));
+    expect(dropbear, isNot(startsWith('data:')));
+
+    // Bare section: stored verbatim.
+    final ntp = File('${tmp.path}/b/ntpclient.yaml').readAsStringSync();
+    expect(ntp, contains('server: pool.ntp.org'));
+  });
+
+  test('with backup-root set, allows inside-root and rejects outside-root', () async {
+    final root = Directory.systemTemp.createTempSync('telt_save_root_');
+    addTearDown(() {
+      if (root.existsSync()) root.deleteSync(recursive: true);
+    });
+    final op = stateOperations(
+      _client(),
+      backupSecret: 'pw',
+      backupRoot: root.path,
+    ).firstWhere((o) => o.name == 'save-state');
+
+    final inside = await op.handler({
+      'path': '${root.path}/backup',
+      'sections': 'wireless',
+    });
+    expect(_text(inside), isNot(startsWith('Error:')), reason: _text(inside));
+
+    final outside = await op.handler({
+      'path': '${tmp.path}/elsewhere',
+      'sections': 'wireless',
+    });
+    expect(_text(outside), startsWith('Error:'));
+    expect(_text(outside), contains('backup root'));
+  });
 }

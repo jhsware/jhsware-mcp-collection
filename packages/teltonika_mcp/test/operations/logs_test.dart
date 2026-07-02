@@ -120,6 +120,41 @@ void main() {
       expect((json['query'] as Map)['severity'], 'err');
     });
 
+    test('severity filters by minimum level (keeps at-or-above)', () async {
+      final (client, _) = _mockClient((_) => _logResponse([
+            {'severity': 3, 'message': 'err one'}, // err (more severe)
+            {'severity': 4, 'message': 'warn one'}, // warning
+            {'severity': 6, 'message': 'info one'}, // info (less severe)
+          ]));
+      final json = _json(await _dispatch(
+          client, {'operation': 'system-log', 'severity': 'warning'}));
+      final messages =
+          (json['entries'] as List).map((e) => (e as Map)['message']).toList();
+      expect(messages, ['err one', 'warn one']);
+    });
+
+    test('severity accepts error/warn aliases', () async {
+      final (client, _) = _mockClient((_) => _logResponse([
+            {'severity': 3, 'message': 'err one'},
+            {'severity': 6, 'message': 'info one'},
+          ]));
+      final json = _json(await _dispatch(
+          client, {'operation': 'system-log', 'severity': 'error'}));
+      final messages =
+          (json['entries'] as List).map((e) => (e as Map)['message']).toList();
+      expect(messages, ['err one']);
+    });
+
+    test('an unknown severity keeps all entries (tolerant)', () async {
+      final (client, _) = _mockClient((_) => _logResponse([
+            {'severity': 3, 'message': 'err one'},
+            {'severity': 6, 'message': 'info one'},
+          ]));
+      final json = _json(await _dispatch(
+          client, {'operation': 'system-log', 'severity': 'bogus'}));
+      expect((json['entries'] as List), hasLength(2));
+    });
+
     test('caps entries to lines and emits a next cursor', () async {
       final many =
           List.generate(5, (i) => {'severity': 6, 'message': 'line $i'});

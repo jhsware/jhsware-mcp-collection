@@ -44,9 +44,9 @@ void main() {
       );
     });
 
-    test('flags exactly the five documented disruptive operations', () {
-      // restore-state enforces confirm in-handler (so dry_run needs none) and is
-      // deliberately NOT router-disruptive, so the gated set stays at five.
+    test('flags exactly the seven documented disruptive operations', () {
+      // restore-state is router-disruptive but dry-run-exempt (a dry_run:true
+      // preview needs no confirm); set-wifi can drop client connectivity.
       expect(
         disruptiveOperations,
         unorderedEquals(<String>[
@@ -54,7 +54,9 @@ void main() {
           'set-operator',
           'scan-operators',
           'set-connection-mode',
+          'set-wifi',
           'reboot',
+          'restore-state',
         ]),
       );
     });

@@ -61,9 +61,17 @@ class Monitor {
   late final Duration _startElapsed;
   final Completer<void> _done = Completer<void>();
 
+  /// Completed by [requestStop] to interrupt the inter-tick sleep immediately.
+  final Completer<void> _stopSignal = Completer<void>();
+
   SessionState _state = SessionState.running;
   bool _stop = false;
   int _ticks = 0;
+  int _tickErrors = 0;
+
+  /// Elapsed frozen at [_finish]; while running this is `null` and [elapsed] is
+  /// computed live.
+  Duration? _finalElapsed;
 
   final List<double> _rttMs = <double>[];
   int _latencyAttempts = 0;
@@ -85,11 +93,15 @@ class Monitor {
   /// When monitoring started.
   DateTime get startedAt => _startedAt;
 
-  /// Monotonic elapsed since start.
-  Duration get elapsed => clock.elapsed - _startElapsed;
+  /// Monotonic elapsed since start. Frozen once the session has [_finish]ed so a
+  /// finished session never reports an ever-growing elapsed.
+  Duration get elapsed => _finalElapsed ?? (clock.elapsed - _startElapsed);
 
   /// Number of ticks executed.
   int get ticks => _ticks;
+
+  /// Number of ticks in which a probe threw an unexpected error.
+  int get tickErrors => _tickErrors;
 
   /// Number of incidents recorded.
   int get incidentCount => _incidents.length;
@@ -97,22 +109,48 @@ class Monitor {
   /// Completes when the loop finishes.
   Future<void> get done => _done.future;
 
-  /// Requests the loop to stop after the current tick.
-  void requestStop() => _stop = true;
+  /// Requests the loop to stop promptly, interrupting the inter-tick sleep so
+  /// [run] returns without waiting out the remainder of the current interval.
+  void requestStop() {
+    _stop = true;
+    if (!_stopSignal.isCompleted) _stopSignal.complete();
+  }
 
   /// Runs the probe loop until the configured duration elapses or [requestStop]
   /// is called. Await [done] for completion.
+  ///
+  /// The loop is fully guarded: a probe that throws during a tick is recorded as
+  /// a `probe-error` incident (and counted in [tickErrors]) and the loop
+  /// continues; any residual/unexpected error still runs [_finish] and is
+  /// swallowed rather than escaping as an unhandled async error (this runs
+  /// unawaited via `unawaited(monitor.run())`).
   Future<void> run() async {
-    while (!_stop && !_durationReached()) {
-      await _tick(_ticks);
-      _ticks++;
-      if (_stop || _durationReached()) break;
-      await sleep(config.interval);
+    try {
+      while (!_stop && !_durationReached()) {
+        try {
+          await _tick(_ticks);
+        } catch (e) {
+          _tickErrors++;
+          _openOrBump(IncidentType.probeError, '$e');
+        }
+        _ticks++;
+        if (_stop || _durationReached()) break;
+        // Race the inter-tick sleep against a stop signal so a stop mid-sleep
+        // returns promptly instead of blocking up to `config.interval`.
+        await Future.any(
+          <Future<void>>[sleep(config.interval), _stopSignal.future],
+        );
+      }
+    } catch (_) {
+      // Defensive: a residual error (e.g. from the injected sleep) must not
+      // become an unhandled async error; the session still finishes below.
+    } finally {
+      _finish();
     }
-    _finish();
   }
 
   void _finish() {
+    _finalElapsed ??= clock.elapsed - _startElapsed;
     final now = clock.now();
     for (final incident in _open.values) {
       incident.endedAt ??= now;
@@ -250,6 +288,7 @@ class Monitor {
       'state': _state.name,
       'elapsed_seconds': elapsed.inSeconds,
       'ticks': _ticks,
+      'tick_errors': _tickErrors,
       'latency': <String, dynamic>{
         'samples': _rttMs.length,
         'attempts': _latencyAttempts,
@@ -281,6 +320,7 @@ class Monitor {
       startedAt: _startedAt,
       elapsed: elapsed,
       ticks: _ticks,
+      tickErrors: _tickErrors,
       latencyStats: summarize(_rttMs),
       latencySampleCount: _rttMs.length,
       lossPercent: _lossPercent,
@@ -322,12 +362,21 @@ class Monitor {
 }
 
 /// An in-memory registry of monitor sessions, shared by the stability handlers.
+///
+/// Bounds memory on a long-lived server: at most [maxFinished] finished sessions
+/// are retained (oldest evicted first); running sessions are never evicted.
+/// Eviction is applied lazily whenever a session is registered or [sessions] is
+/// read.
 class MonitorRegistry {
-  /// Creates a registry capped at [maxActive] concurrently-running sessions.
-  MonitorRegistry({this.maxActive = 4});
+  /// Creates a registry capped at [maxActive] concurrently-running sessions and
+  /// retaining at most [maxFinished] finished sessions.
+  MonitorRegistry({this.maxActive = 4, this.maxFinished = 20});
 
   /// Maximum concurrent running sessions.
   final int maxActive;
+
+  /// Maximum retained finished sessions (oldest evicted first).
+  final int maxFinished;
 
   final Map<String, Monitor> _sessions = <String, Monitor>{};
   int _seq = 0;
@@ -339,19 +388,38 @@ class MonitorRegistry {
   /// Whether the active-session cap is reached.
   bool get atCapacity => activeCount >= maxActive;
 
-  /// All sessions (running + finished), in creation order.
-  Iterable<Monitor> get sessions => _sessions.values;
+  /// All sessions (running + finished), in creation order. Reading this prunes
+  /// finished sessions beyond [maxFinished].
+  Iterable<Monitor> get sessions {
+    _evictFinished();
+    return _sessions.values;
+  }
 
   /// Registers a monitor built by [build] under a fresh id and returns it.
   Monitor register(Monitor Function(String id) build) {
     final id = 'sess-${++_seq}';
     final monitor = build(id);
     _sessions[id] = monitor;
+    _evictFinished();
     return monitor;
   }
 
   /// Looks up a session by id.
   Monitor? get(String id) => _sessions[id];
+
+  /// Evicts the oldest finished sessions beyond [maxFinished]. Running sessions
+  /// are never evicted. Relies on `_sessions` preserving insertion (creation)
+  /// order.
+  void _evictFinished() {
+    final finishedIds = <String>[
+      for (final entry in _sessions.entries)
+        if (entry.value.state == SessionState.finished) entry.key,
+    ];
+    final excess = finishedIds.length - maxFinished;
+    for (var i = 0; i < excess; i++) {
+      _sessions.remove(finishedIds[i]);
+    }
+  }
 }
 
 String? _strArg(Object? raw) {
@@ -604,7 +672,7 @@ List<Operation> stabilityOperations(
       description: 'Stop a monitor session and return its final verdict.',
       schema: {
         'session_id': JsonSchema.string(
-          description: 'The session to stop.',
+          description: 'The session returned by stability-start.',
         ),
       },
       handler: guarded((args) => _stop(registry, args)),

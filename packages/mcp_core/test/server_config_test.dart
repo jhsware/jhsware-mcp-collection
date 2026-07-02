@@ -143,5 +143,63 @@ void main() {
       ]);
       expect(config.backupSecret, isNull);
     });
+
+    test('a --flag followed by another --flag does not consume it', () {
+      // `--host` has no value; it must NOT swallow `--username` as its value.
+      // host is therefore missing while username is parsed normally.
+      try {
+        ServerConfig.parse(['--host', '--username', 'admin', '--password', 'p']);
+        fail('expected a FormatException for the missing host');
+      } on FormatException catch (e) {
+        expect(e.message, contains('--host'));
+        expect(e.message, isNot(contains('--username')));
+      }
+    });
+
+    test('--insecure-tls=false stays false', () {
+      final config = ServerConfig.parse([
+        '--host',
+        'h',
+        '--username',
+        'u',
+        '--password',
+        'p',
+        '--insecure-tls=false',
+      ]);
+      expect(config.insecureTls, isFalse);
+    });
+
+    test('parses --backup-root and shows it (unredacted) in toString', () {
+      final config = ServerConfig.parse([
+        '--host', 'h',
+        '--username', 'u',
+        '--password', 'p',
+        '--backup-root', '/srv/backups',
+      ]);
+      expect(config.backupRoot, '/srv/backups');
+      expect(config.toString(), contains('backupRoot: /srv/backups'));
+    });
+
+    test('reads the backup root from the environment', () {
+      final config = ServerConfig.parse(
+        const [],
+        env: const {
+          'TELTONIKA_HOST': 'h',
+          'TELTONIKA_USERNAME': 'u',
+          'TELTONIKA_PASSWORD': 'p',
+          'TELTONIKA_BACKUP_ROOT': '/data/telt',
+        },
+      );
+      expect(config.backupRoot, '/data/telt');
+    });
+
+    test('the backup root is optional (its absence is non-fatal)', () {
+      final config = ServerConfig.parse([
+        '--host', 'h',
+        '--username', 'u',
+        '--password', 'p',
+      ]);
+      expect(config.backupRoot, isNull);
+    });
   });
 }

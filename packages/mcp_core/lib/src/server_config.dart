@@ -1,3 +1,4 @@
+import 'flag_args.dart';
 import 'logging.dart';
 
 /// Connection settings for an MCP server that talks to an HTTP device or API.
@@ -14,6 +15,7 @@ class ServerConfig {
     this.apiVersion,
     this.scheme = 'https',
     this.backupSecret,
+    this.backupRoot,
   });
 
   /// The device host (may include a scheme; otherwise [scheme] is prepended).
@@ -41,6 +43,14 @@ class ServerConfig {
   /// It is redacted in [toString] and must never be logged.
   final String? backupSecret;
 
+  /// An optional filesystem root that backup paths must resolve inside.
+  ///
+  /// Optional: when set, `save-state`/`restore-state` reject any path that does
+  /// not resolve within this directory. When null, backup paths are unrestricted
+  /// (aside from the `..`-segment check). It is not a secret, so it is shown in
+  /// full in [toString].
+  final String? backupRoot;
+
   /// The base URL derived from [scheme] and [host], without a trailing slash.
   String get baseUrl {
     final withScheme = host.contains('://') ? host : '$scheme://$host';
@@ -53,13 +63,19 @@ class ServerConfig {
   ///
   /// Supports both `--flag value` and `--flag=value`. Recognised flags:
   /// `--host`, `--username`, `--password`, `--insecure-tls`, `--api-version`,
-  /// `--backup-secret`. Environment fallbacks use [envPrefix] (default
-  /// `TELTONIKA`), e.g. `TELTONIKA_HOST`, `TELTONIKA_USERNAME`,
+  /// `--backup-secret`, `--backup-root`. Environment fallbacks use [envPrefix]
+  /// (default `TELTONIKA`), e.g. `TELTONIKA_HOST`, `TELTONIKA_USERNAME`,
   /// `TELTONIKA_PASSWORD`, `TELTONIKA_INSECURE_TLS`, `TELTONIKA_API_VERSION`,
-  /// `TELTONIKA_BACKUP_SECRET`.
+  /// `TELTONIKA_BACKUP_SECRET`, `TELTONIKA_BACKUP_ROOT`.
   ///
-  /// `--backup-secret` (and `${envPrefix}_BACKUP_SECRET`) is optional and is
-  /// not part of the required-configuration check.
+  /// `--backup-secret` and `--backup-root` (and their `${envPrefix}_*` forms)
+  /// are optional and are not part of the required-configuration check.
+  ///
+  /// A `--flag` immediately followed by another `--flag` is treated as having no
+  /// value (see [parseFlagArgs]), so `--host --username admin` leaves host
+  /// unset. Secrets passed as CLI flags (e.g. `--password`) are visible in
+  /// process listings; prefer the environment fallbacks (`${envPrefix}_PASSWORD`
+  /// etc.).
   ///
   /// Throws a [FormatException] if host, username, or password is missing.
   factory ServerConfig.parse(
@@ -68,33 +84,9 @@ class ServerConfig {
     String envPrefix = 'TELTONIKA',
   }) {
     final environment = env ?? const <String, String>{};
-    final parsed = <String, String>{};
-    var insecureFlag = false;
-
-    String? pendingKey;
-    for (final arg in args) {
-      if (pendingKey != null) {
-        parsed[pendingKey] = arg;
-        pendingKey = null;
-        continue;
-      }
-      if (!arg.startsWith('--')) continue;
-      final body = arg.substring(2);
-      final eq = body.indexOf('=');
-      if (eq >= 0) {
-        final key = body.substring(0, eq);
-        final value = body.substring(eq + 1);
-        if (key == 'insecure-tls') {
-          insecureFlag = value.toLowerCase() != 'false';
-        } else {
-          parsed[key] = value;
-        }
-      } else if (body == 'insecure-tls') {
-        insecureFlag = true;
-      } else {
-        pendingKey = body;
-      }
-    }
+    final scan = parseFlagArgs(args, booleanFlags: const <String>{'insecure-tls'});
+    final parsed = scan.scalars;
+    final insecureFlag = scan.booleans.contains('insecure-tls');
 
     String? pick(String flag, String envSuffix) =>
         parsed[flag] ?? environment['${envPrefix}_$envSuffix'];
@@ -104,6 +96,7 @@ class ServerConfig {
     final password = pick('password', 'PASSWORD');
     final apiVersion = pick('api-version', 'API_VERSION');
     final backupSecret = pick('backup-secret', 'BACKUP_SECRET');
+    final backupRoot = pick('backup-root', 'BACKUP_ROOT');
     final insecureTls =
         insecureFlag || _truthy(environment['${envPrefix}_INSECURE_TLS']);
 
@@ -127,6 +120,7 @@ class ServerConfig {
       insecureTls: insecureTls,
       apiVersion: apiVersion,
       backupSecret: backupSecret,
+      backupRoot: backupRoot,
     );
   }
 
@@ -143,5 +137,6 @@ class ServerConfig {
   String toString() =>
       'ServerConfig(host: $host, username: $username, '
       'password: ${redact(password)}, insecureTls: $insecureTls, '
-      'apiVersion: $apiVersion, backupSecret: ${redact(backupSecret)})';
+      'apiVersion: $apiVersion, backupSecret: ${redact(backupSecret)}, '
+      'backupRoot: $backupRoot)';
 }

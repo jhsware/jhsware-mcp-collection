@@ -11,6 +11,10 @@ enum IncidentType {
 
   /// Throughput fell below the floor (only when throughput sampling is on).
   throughputDrop,
+
+  /// A probe threw an unexpected error during a tick (defensive: the monitor
+  /// records it and continues rather than crashing).
+  probeError,
 }
 
 /// The stable wire name for [type] (used in JSON output and goldens).
@@ -19,6 +23,7 @@ String incidentTypeName(IncidentType type) => switch (type) {
       IncidentType.latencySpike => 'latency-spike',
       IncidentType.dnsFailure => 'dns-failure',
       IncidentType.throughputDrop => 'throughput-drop',
+      IncidentType.probeError => 'probe-error',
     };
 
 /// A detected connectivity incident spanning one or more consecutive bad ticks.

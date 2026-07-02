@@ -9,12 +9,14 @@ import 'probe.dart';
 
 /// A [DnsProbe] that resolves names over DNS-over-HTTPS (JSON).
 ///
-/// Issues a GET with `name` and `type` query parameters and the
-/// `accept: application/dns-json` header — the shape shared by Cloudflare
-/// (`cloudflare-dns.com/dns-query`) and Google (`dns.google/resolve`) — and
-/// parses the `Status` (0 = NOERROR) and `Answer` fields. Network I/O goes
-/// through the injected [http.Client]; timing uses the injected [Clock], so the
-/// probe runs fully offline in tests.
+/// Issues a GET with `name` and `type` query parameters (merged with any params
+/// already present in the resolver URL) and the `accept: application/dns-json`
+/// header — the shape shared by Cloudflare (`cloudflare-dns.com/dns-query`) and
+/// Google (`dns.google/resolve`) — and parses the `Status` (0 = NOERROR) and
+/// `Answer` fields. When [resolve] is called without an explicit resolver, every
+/// configured resolver is tried in order until one succeeds (the last failure is
+/// returned if all fail). Network I/O goes through the injected [http.Client];
+/// timing uses the injected [Clock], so the probe runs fully offline in tests.
 class DohDnsProbe implements DnsProbe {
   /// Creates a DoH probe.
   DohDnsProbe({
@@ -42,12 +44,32 @@ class DohDnsProbe implements DnsProbe {
 
   @override
   Future<DnsResult> resolve(String domain, {String? resolver}) async {
-    final target =
-        resolver ?? (resolvers.isNotEmpty ? resolvers.first : '');
+    // An explicit resolver is used alone; otherwise every configured resolver
+    // is tried in order until one succeeds. The last failure is returned when
+    // all attempts fail.
+    final targets =
+        resolver != null ? <String>[resolver] : List<String>.of(resolvers);
+    if (targets.isEmpty) {
+      return _fail(domain, '', null, 'no resolver configured');
+    }
+    DnsResult? lastFailure;
+    for (final target in targets) {
+      final result = await _resolveOne(domain, target);
+      if (result.success) return result;
+      lastFailure = result;
+    }
+    return lastFailure!;
+  }
+
+  Future<DnsResult> _resolveOne(String domain, String target) async {
     if (target.isEmpty) {
       return _fail(domain, target, null, 'no resolver configured');
     }
-    final uri = Uri.parse(target).replace(queryParameters: <String, String>{
+    final base = Uri.parse(target);
+    // Merge the query so a resolver URL that already carries params (e.g.
+    // `?ct=application/dns-json`) keeps them.
+    final uri = base.replace(queryParameters: <String, String>{
+      ...base.queryParameters,
       'name': domain,
       'type': type,
     });

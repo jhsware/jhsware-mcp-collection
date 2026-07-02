@@ -143,6 +143,20 @@ void main() {
     expect(json['host'], '1.1.1.1');
   });
 
+  test('set-ping-reboot can disable the watchdog with enabled:false', () async {
+    String? putBody;
+    final client = _client(onPut: (_, body) => putBody = body);
+    final json = _json(await _dispatch(
+      client,
+      {'operation': 'set-ping-reboot', 'enabled': false},
+    ));
+    expect(json['enabled'], isFalse);
+    // Disabling omits the host from both the PUT body and the echoed result.
+    expect(json.containsKey('host'), isFalse);
+    expect(putBody, contains('"enabled":false'));
+    expect(putBody, isNot(contains('host')));
+  });
+
   test('reboot without confirm is gated', () async {
     final result = await _dispatch(_client(), {'operation': 'reboot'});
     expect(_text(result), contains('disrupts the live system'));

@@ -200,4 +200,22 @@ void main() {
     final result = await op.handler({'path': backup.path, 'dry_run': true});
     expect(_text(result), contains('not configured'));
   });
+
+  test('with backup-root set, rejects a path outside the root (no writes)',
+      () async {
+    final root = Directory.systemTemp.createTempSync('telt_restore_root_');
+    addTearDown(() {
+      if (root.existsSync()) root.deleteSync(recursive: true);
+    });
+    final op = stateOperations(
+      _client(rec),
+      backupSecret: 'pw',
+      backupRoot: root.path,
+    ).firstWhere((o) => o.name == 'restore-state');
+    // `backup` is a temp dir created outside `root`.
+    final result = await op.handler({'path': backup.path, 'confirm': true});
+    expect(_text(result), startsWith('Error:'));
+    expect(_text(result), contains('backup root'));
+    expect(rec.puts, isEmpty);
+  });
 }

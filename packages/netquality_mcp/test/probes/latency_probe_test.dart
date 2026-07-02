@@ -20,6 +20,21 @@ void main() {
       expect(parseTarget('host:99999'), isNull);
       expect(parseTarget('host:abc'), isNull);
     });
+
+    test('parses bracketed IPv6 with and without a port', () {
+      expect(parseTarget('[::1]:443'), ('::1', 443));
+      expect(parseTarget('[2606:4700::1111]:53'), ('2606:4700::1111', 53));
+      expect(parseTarget('[::1]'), ('::1', 443));
+    });
+
+    test('treats bare IPv6 as the address with the default port', () {
+      expect(parseTarget('2606:4700::1111'), ('2606:4700::1111', 443));
+    });
+
+    test('rejects a bracketed IPv6 with an invalid port', () {
+      expect(parseTarget('[::1]:abc'), isNull);
+      expect(parseTarget('[::1]:0'), isNull);
+    });
   });
 
   group('SocketLatencyProbe', () {

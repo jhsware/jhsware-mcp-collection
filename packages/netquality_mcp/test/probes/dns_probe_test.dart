@@ -48,5 +48,41 @@ void main() {
       expect(result.success, isFalse);
       expect(result.error, contains('HTTP 500'));
     });
+
+    test('falls back to the next configured resolver when the first fails',
+        () async {
+      var calls = 0;
+      final client = FakeHttpClient.handler((request) {
+        calls++;
+        if (request.url.host == 'r1.example') {
+          return FakeResponse(500, body: 'boom');
+        }
+        return FakeResponse(200, body: _fixture('doh_success.json'));
+      });
+      final result = await DohDnsProbe(
+        client: client,
+        clock: FakeClock(),
+        resolvers: const ['https://r1.example/dns', 'https://r2.example/dns'],
+      ).resolve('example.com');
+      expect(result.success, isTrue);
+      expect(result.resolver, 'https://r2.example/dns');
+      expect(calls, 2);
+    });
+
+    test('preserves query params already present in the resolver URL',
+        () async {
+      final client = FakeHttpClient.handler((request) {
+        expect(request.url.queryParameters['ct'], 'application/dns-json');
+        expect(request.url.queryParameters['name'], 'example.com');
+        expect(request.url.queryParameters['type'], 'A');
+        return FakeResponse(200, body: _fixture('doh_success.json'));
+      });
+      final result = await DohDnsProbe(client: client, clock: FakeClock())
+          .resolve(
+        'example.com',
+        resolver: 'https://cloudflare-dns.com/dns-query?ct=application/dns-json',
+      );
+      expect(result.success, isTrue);
+    });
   });
 }

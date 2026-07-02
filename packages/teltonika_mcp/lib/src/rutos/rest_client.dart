@@ -127,30 +127,47 @@ class RutosRestClient {
             _http.putJson(_apiPath(path), body: body, headers: headers),
       );
 
-  /// `GET`s the full UCI configuration for a backup [section].
+  /// `GET`s the full UCI configuration at a section's REST [endpoint].
   ///
-  /// Resolves to `GET /api/<version>/<section>/config`, reusing the same auth,
-  /// single re-auth retry and `/api/<version>` prefix as [getJson]. Used by
-  /// `save-state` to capture each section.
+  /// [endpoint] is the section's catalogue path (e.g. `network/config` from
+  /// `ConfigSection.endpoint`) — the catalogue is the single source of truth for
+  /// the path, reusing the same auth, single re-auth retry and `/api/<version>`
+  /// prefix as [getJson]. Used by `save-state` to capture each section. Wrap the
+  /// result in [unwrapConfigPayload] to strip any `{success, data}` envelope.
   ///
   /// TODO(verify): the `<section>/config` resources are not yet confirmed
   /// against a live TCR100 — see `backup/config_sections.dart` and design §3.
-  Future<Map<String, dynamic>> getConfig(String section) =>
-      getJson('$section/config');
+  Future<Map<String, dynamic>> getConfig(String endpoint) => getJson(endpoint);
 
-  /// `PUT`s [body] as the full UCI configuration for a backup [section].
+  /// `PUT`s [body] as the full UCI configuration at a section's REST [endpoint].
   ///
-  /// Resolves to `PUT /api/<version>/<section>/config`, reusing the same auth
-  /// and prefix as [putJson]. Used by `restore-state` to re-apply each section.
+  /// [endpoint] is the section's catalogue path (`ConfigSection.endpoint`),
+  /// reusing the same auth and prefix as [putJson]. Used by `restore-state` to
+  /// re-apply each section's payload.
   ///
   /// TODO(verify): the `<section>/config` resources are not yet confirmed
   /// against a live TCR100 — see `backup/config_sections.dart` and design §3.
-  Future<Map<String, dynamic>> putConfig(String section, Object body) =>
-      putJson('$section/config', body: body);
+  Future<Map<String, dynamic>> putConfig(String endpoint, Object body) =>
+      putJson(endpoint, body: body);
 
   /// Whether a valid session token is currently cached.
   bool get isAuthenticated => _session.hasValidToken;
 
   /// Closes the underlying HTTP client.
   void close() => _http.close();
+}
+
+/// Unwraps a RutOS config-response envelope down to the config payload.
+///
+/// RutOS commonly wraps payloads as `{"success": true, "data": {...}}`. If
+/// [response] carries a `data` value that is itself a `Map` or `List`, that
+/// payload is returned; otherwise the whole [response] is returned unchanged
+/// (tolerant of bare payloads that are not enveloped) — mirroring the
+/// envelope handling used by `firstModem`. This keeps `save-state` from storing
+/// (and `restore-state` from re-PUTting) the transport envelope instead of the
+/// configuration itself.
+Object unwrapConfigPayload(Map<String, dynamic> response) {
+  final data = response['data'];
+  if (data is Map || data is List) return data as Object;
+  return response;
 }

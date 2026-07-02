@@ -102,15 +102,34 @@ OperationRouter buildNetQualityRouter({
     );
 }
 
+/// The operation surface, computed once from a single throwaway router.
+///
+/// Building a router constructs probes over an `http.Client`; we build it once
+/// here with a client we close immediately so the import-time computation of
+/// [netQualityOperations]/[disruptiveOperations] never leaks two open clients.
+final ({List<String> names, List<String> disruptive}) _opSurface =
+    _computeOpSurface();
+
+({List<String> names, List<String> disruptive}) _computeOpSurface() {
+  final client = http.Client();
+  try {
+    final router = buildNetQualityRouter(client: client);
+    return (
+      names: router.operationNames,
+      disruptive: router.disruptiveOperations,
+    );
+  } finally {
+    client.close();
+  }
+}
+
 /// All operation names exposed by the `netquality` tool, in registration order.
-final List<String> netQualityOperations =
-    buildNetQualityRouter().operationNames;
+final List<String> netQualityOperations = _opSurface.names;
 
 /// Operations that disrupt the live system and require `confirm: true`.
 ///
 /// None currently — every netquality operation is a measurement.
-final List<String> disruptiveOperations =
-    buildNetQualityRouter().disruptiveOperations;
+final List<String> disruptiveOperations = _opSurface.disruptive;
 
 /// Creates and configures the netquality MCP server.
 McpServer createNetQualityServer([NetQualityConfig? config]) {

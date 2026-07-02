@@ -1,5 +1,39 @@
 # Changelog
 
+## 0.5.0
+
+- Hardening from the 2026-07 code review of the workspace:
+- `JsonHttpClient`: a single timeout window now covers both the response
+  headers and the body read (`http.Response.fromStream` was previously
+  unbounded, so a stalled body could hang forever), and any `TimeoutException`
+  in the send path maps to `ConnectionFailure('request timed out ...')` instead
+  of escaping as a raw exception.
+- `OperationRouter.dispatch`: wraps every handler in a top-level guard — an
+  uncaught handler exception is converted into an `actionableError` naming the
+  operation and is never propagated to the MCP host.
+- `OperationRouter.register`: detects schema collisions — two operations that
+  declare the same parameter name with different `JsonSchema` definitions now
+  throw `ArgumentError` at registration. Parameters shared across operations
+  (e.g. `path`) must be declared identically by every operation that reads them.
+- `Operation.dryRunExempt`: a new flag letting a `disruptive` operation accept a
+  `dry_run: true` preview without `confirm` while still appearing in
+  `disruptiveOperations` and the generated `confirm` description.
+- `parseFlagArgs` (new `flag_args.dart`): a shared `--flag value` / `--flag=value`
+  scanner returning scalar, list and boolean flags. Fixes a value-consumption
+  bug where a `--flag` immediately followed by another `--flag` swallowed the
+  next flag as its value; it is now treated as valueless. `ServerConfig.parse`
+  is rewired onto it with unchanged external behaviour.
+- `validateFilter`: a backslash inside single quotes is now treated as literal
+  (matching POSIX and the existing shell-expansion check), so an input like
+  `'\'; reboot'` is correctly rejected as command chaining.
+- `truncateText`: never splits a UTF-16 surrogate pair at the cut boundary.
+- `writeYaml`: throws `ArgumentError` on non-finite doubles (`NaN`/`Infinity`),
+  which have no canonical YAML form `readYaml` could recover — keeping backups
+  round-trippable.
+- `ServerConfig`: add an optional `backupRoot` (`--backup-root` /
+  `${envPrefix}_BACKUP_ROOT`), shown unredacted in `toString` (not a secret), for
+  servers that confine backup paths to a directory.
+
 ## 0.4.0
 
 - Add `SecretCodec`: passphrase-based authenticated encryption (PBKDF2-HMAC-

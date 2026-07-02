@@ -24,6 +24,7 @@ class StabilityReport {
     required this.startedAt,
     required this.elapsed,
     required this.ticks,
+    this.tickErrors = 0,
     required this.latencyStats,
     required this.latencySampleCount,
     required this.lossPercent,
@@ -55,6 +56,9 @@ class StabilityReport {
 
   /// Number of probe ticks executed.
   final int ticks;
+
+  /// Number of ticks in which a probe threw an unexpected error.
+  final int tickErrors;
 
   /// Latency summary over the retained sample window.
   final Stats latencyStats;
@@ -97,6 +101,7 @@ class StabilityReport {
         'started_at': startedAt.toIso8601String(),
         'elapsed_seconds': elapsed.inSeconds,
         'ticks': ticks,
+        'tick_errors': tickErrors,
         'latency': <String, dynamic>{
           'samples': latencySampleCount,
           'loss_percent': roundTo(lossPercent),

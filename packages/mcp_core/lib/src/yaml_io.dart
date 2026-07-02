@@ -19,6 +19,9 @@ import 'package:yaml/yaml.dart';
 ///
 /// The round-trip contract holds for the supported types:
 /// `readYaml(writeYaml(x))` deep-equals `x` (map keys normalised to strings).
+/// Non-finite doubles (`NaN`, `Infinity`, `-Infinity`) have no canonical YAML
+/// form that [readYaml] can recover, so they throw [ArgumentError] rather than
+/// silently breaking the round-trip contract of a backup.
 String writeYaml(Object? value) {
   final sb = StringBuffer();
   if (_isScalar(value)) {
@@ -148,7 +151,16 @@ String _scalar(Object? value) {
   if (value == null) return 'null';
   if (value is bool) return value ? 'true' : 'false';
   if (value is int) return '$value';
-  if (value is double) return '$value';
+  if (value is double) {
+    if (value.isNaN || value.isInfinite) {
+      throw ArgumentError.value(
+        value,
+        'value',
+        'non-finite doubles are not supported in canonical YAML',
+      );
+    }
+    return '$value';
+  }
   if (value is String) return _isSafePlain(value) ? value : _quote(value);
   return _quote('$value');
 }

@@ -43,21 +43,27 @@ class HttpThroughputProbe implements ThroughputProbe {
     final uri = Uri.parse(downloadUrl)
         .replace(queryParameters: <String, String>{'bytes': '$bytes'});
     final start = clock.elapsed;
+    var received = 0;
     try {
-      final response =
-          await client.send(http.Request('GET', uri)).timeout(timeout);
-      var received = 0;
-      await for (final chunk in response.stream) {
-        received += chunk.length;
+      // One deadline covers the send AND the full body read: a stalled body
+      // stream must not hang past `timeout`.
+      Future<int> transfer() async {
+        final response = await client.send(http.Request('GET', uri));
+        await for (final chunk in response.stream) {
+          received += chunk.length;
+        }
+        return response.statusCode;
       }
+
+      final statusCode = await transfer().timeout(timeout);
       final elapsed = clock.elapsed - start;
-      if (response.statusCode != 200) {
+      if (statusCode < 200 || statusCode >= 300) {
         return (
           bytes: received,
           elapsed: elapsed,
           mbps: 0.0,
           success: false,
-          error: 'HTTP ${response.statusCode}',
+          error: 'HTTP $statusCode',
         );
       }
       return (
@@ -69,7 +75,7 @@ class HttpThroughputProbe implements ThroughputProbe {
       );
     } on TimeoutException {
       return (
-        bytes: 0,
+        bytes: received,
         elapsed: timeout,
         mbps: 0.0,
         success: false,
@@ -77,8 +83,8 @@ class HttpThroughputProbe implements ThroughputProbe {
       );
     } on http.ClientException catch (failure) {
       return (
-        bytes: 0,
-        elapsed: Duration.zero,
+        bytes: received,
+        elapsed: clock.elapsed - start,
         mbps: 0.0,
         success: false,
         error: failure.message,
@@ -94,7 +100,7 @@ class HttpThroughputProbe implements ThroughputProbe {
     try {
       final response = await client.post(uri, body: body).timeout(timeout);
       final elapsed = clock.elapsed - start;
-      if (response.statusCode >= 400) {
+      if (response.statusCode < 200 || response.statusCode >= 300) {
         return (
           bytes: bytes,
           elapsed: elapsed,

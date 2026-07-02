@@ -135,15 +135,26 @@ class JsonHttpClient {
       request.headers['authorization'] = 'Bearer $token';
     }
 
-    http.StreamedResponse streamed;
+    // A single timeout window must cover the whole exchange: sending the
+    // request AND reading the response body. Guarding only `_client.send`
+    // leaves a stalled body stream able to hang forever.
+    Future<http.Response> doSend() async {
+      final streamed = await _client.send(request);
+      return http.Response.fromStream(streamed);
+    }
+
+    http.Response response;
     try {
-      streamed = await _client.send(request).timeout(timeout);
+      response = await doSend().timeout(timeout);
+    } on TimeoutException {
+      throw ConnectionFailure(
+        'request timed out after ${timeout.inSeconds}s',
+      );
     } on SocketException catch (e) {
       throw ConnectionFailure(e.message);
     } on http.ClientException catch (e) {
       throw ConnectionFailure(e.message);
     }
-    final response = await http.Response.fromStream(streamed);
 
     if (response.statusCode == 401 && provider != null && !isRetry) {
       return _send(method, path, body: body, headers: headers, isRetry: true);

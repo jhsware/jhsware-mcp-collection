@@ -3,7 +3,7 @@ description: >-
   MCP server for managing and optimising a Teltonika TCR100 LTE router
   (modem + external LTE antenna, passthrough/bridge to a UniFi router) via the
   RutOS REST API.
-version: 0.1.0
+version: 0.2.0
 publish_to: none
 resolution: workspace
 

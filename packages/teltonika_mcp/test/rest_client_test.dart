@@ -120,7 +120,7 @@ void main() {
     insecure.close();
   });
 
-  test('getConfig and putConfig resolve to <section>/config', () async {
+  test('getConfig and putConfig resolve the catalogue endpoint path', () async {
     final seen = <String>[];
     final fake = FakeHttpClient.handler((request) {
       if (request.url.path == '/api/login') {
@@ -133,9 +133,24 @@ void main() {
     });
 
     final client = _client(_config(), fake);
-    await client.getConfig('system');
-    await client.putConfig('wireless', {'data': <dynamic>[]});
+    // Callers pass the catalogue endpoint (ConfigSection.endpoint), not a name.
+    await client.getConfig('system/config');
+    await client.putConfig('wireless/config', {'data': <dynamic>[]});
 
     expect(seen, ['/api/v1/system/config', '/api/v1/wireless/config']);
+  });
+
+  test('unwrapConfigPayload strips a {success,data} envelope', () {
+    expect(
+      unwrapConfigPayload({'success': true, 'data': {'a': 1}}),
+      {'a': 1},
+    );
+    expect(
+      unwrapConfigPayload({'success': true, 'data': [1, 2]}),
+      [1, 2],
+    );
+    // A bare payload (no map/list data) is returned unchanged.
+    expect(unwrapConfigPayload({'a': 1}), {'a': 1});
+    expect(unwrapConfigPayload({'data': 'scalar'}), {'data': 'scalar'});
   });
 }

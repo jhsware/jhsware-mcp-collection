@@ -21,7 +21,23 @@ import 'signal.dart' show firstModem;
 List<Operation> stateOperations(
   RutosRestClient? client, {
   String? backupSecret,
+  String? backupRoot,
 }) {
+  // `path` and `sections` are shared by save-state and restore-state; the same
+  // JsonSchema instances are reused so the router's schema-collision check sees
+  // identical fragments (per mcp_core's collision rules).
+  final pathParam = JsonSchema.string(
+    description:
+        'Target directory on the MCP host: where save-state writes the '
+        'backup (created if absent) and where restore-state reads it. '
+        'Required.',
+  );
+  final sectionsParam = JsonSchema.string(
+    description:
+        'Optional comma-separated subset of config sections (default: '
+        'all catalogued sections). Applies to save-state and '
+        'restore-state.',
+  );
   return <Operation>[
     Operation(
       name: 'save-state',
@@ -30,18 +46,8 @@ List<Operation> stateOperations(
           'human-readable YAML files (one per section), encrypting sensitive '
           'values in place. Reads only — it does not change the device.',
       schema: {
-        'path': JsonSchema.string(
-          description:
-              'Target directory on the MCP host: where save-state writes the '
-              'backup (created if absent) and where restore-state reads it. '
-              'Required.',
-        ),
-        'sections': JsonSchema.string(
-          description:
-              'Optional comma-separated subset of config sections (default: '
-              'all catalogued sections). Applies to save-state and '
-              'restore-state.',
-        ),
+        'path': pathParam,
+        'sections': sectionsParam,
         'overwrite': JsonSchema.boolean(
           description:
               'Allow save-state to write into a non-empty directory. '
@@ -53,7 +59,8 @@ List<Operation> stateOperations(
       },
       handler: withClient(
         client,
-        (c, args) => _saveState(c, args, backupSecret: backupSecret),
+        (c, args) =>
+            _saveState(c, args, backupSecret: backupSecret, backupRoot: backupRoot),
       ),
     ),
     Operation(
@@ -64,7 +71,13 @@ List<Operation> stateOperations(
           'safe order. Use dry_run:true to preview without changes; the real '
           'apply requires confirm:true and overwrites live config (may drop '
           'the connection).',
+      // Disruptive, but dry-run-exempt: a dry_run:true preview is allowed
+      // without confirm; a real apply is gated by the router on confirm:true.
+      disruptive: true,
+      dryRunExempt: true,
       schema: {
+        'path': pathParam,
+        'sections': sectionsParam,
         'dry_run': JsonSchema.boolean(
           description:
               'Preview the restore plan (sections, decrypted-field counts, '
@@ -73,7 +86,12 @@ List<Operation> stateOperations(
       },
       handler: withClient(
         client,
-        (c, args) => _restoreState(c, args, backupSecret: backupSecret),
+        (c, args) => _restoreState(
+          c,
+          args,
+          backupSecret: backupSecret,
+          backupRoot: backupRoot,
+        ),
       ),
     ),
   ];
@@ -83,6 +101,7 @@ Future<CallToolResult> _saveState(
   RutosRestClient client,
   Map<String, dynamic> args, {
   String? backupSecret,
+  String? backupRoot,
 }) async {
   final rawPath = (args['path'] as String?)?.trim();
   if (rawPath == null || rawPath.isEmpty) {
@@ -99,6 +118,13 @@ Future<CallToolResult> _saveState(
       suggestion:
           'Use a plain absolute or relative directory path without ".." '
           'segments.',
+    );
+  }
+  final rootError = validateBackupRoot(rawPath, backupRoot);
+  if (rootError != null) {
+    return actionableError(
+      rootError,
+      suggestion: 'Choose a path inside the configured backup root.',
     );
   }
 
@@ -142,7 +168,10 @@ Future<CallToolResult> _saveState(
   final skipped = <String>[];
   for (final section in selected) {
     try {
-      sectionData[section.name] = await client.getConfig(section.name);
+      // Store only the config payload (strip any {success, data} envelope) and
+      // read from the catalogue endpoint, not a name-derived path.
+      sectionData[section.name] =
+          unwrapConfigPayload(await client.getConfig(section.endpoint));
     } on HttpFailure {
       skipped.add(section.name);
     }
@@ -217,6 +246,7 @@ Future<CallToolResult> _restoreState(
   RutosRestClient client,
   Map<String, dynamic> args, {
   String? backupSecret,
+  String? backupRoot,
 }) async {
   final rawPath = (args['path'] as String?)?.trim();
   if (rawPath == null || rawPath.isEmpty) {
@@ -232,6 +262,13 @@ Future<CallToolResult> _restoreState(
       suggestion:
           'Use a plain absolute or relative directory path without ".." '
           'segments.',
+    );
+  }
+  final rootError = validateBackupRoot(rawPath, backupRoot);
+  if (rootError != null) {
+    return actionableError(
+      rootError,
+      suggestion: 'Choose a path inside the configured backup root.',
     );
   }
   final directory = Directory(rawPath);
@@ -312,8 +349,13 @@ Future<CallToolResult> _restoreState(
       var failures = 0;
       for (final section in ordered) {
         try {
+          // PUT the payload to the catalogue endpoint (single source of truth);
+          // fall back to the legacy name-derived path for uncatalogued sections.
+          final endpoint =
+              configSectionByName(section.name)?.endpoint ??
+                  '${section.name}/config';
           await client.putConfig(
-            section.name,
+            endpoint,
             section.data ?? const <String, dynamic>{},
           );
           results.add({
@@ -410,4 +452,41 @@ String? validateBackupPath(String path) {
   final segments = trimmed.split(RegExp(r'[/\\]'));
   if (segments.contains('..')) return 'path must not contain ".." segments';
   return null;
+}
+
+/// Validates a backup [path] against an optional [root] scope.
+///
+/// Returns `null` when [root] is null/empty (no restriction) or when [path]
+/// resolves inside [root]; otherwise returns an actionable error message.
+///
+/// Both paths are made absolute (relative paths resolve against the current
+/// working directory) and normalised (`.`/`..` collapsed). Symlinks are NOT
+/// resolved, so a symlink inside the root that points elsewhere is accepted —
+/// the check guards against accidental out-of-root writes, not a hostile
+/// operator.
+String? validateBackupRoot(String path, String? root) {
+  if (root == null || root.trim().isEmpty) return null;
+  final normalizedRoot = _absoluteNormalized(root);
+  final normalizedPath = _absoluteNormalized(path);
+  final sep = Platform.pathSeparator;
+  final rootPrefix =
+      normalizedRoot.endsWith(sep) ? normalizedRoot : '$normalizedRoot$sep';
+  if (normalizedPath == normalizedRoot ||
+      normalizedPath.startsWith(rootPrefix)) {
+    return null;
+  }
+  return 'The backup path must be inside the configured backup root '
+      '"$normalizedRoot".';
+}
+
+/// Resolves [path] to an absolute, normalised filesystem path (no trailing
+/// separator, `.`/`..` collapsed). Symlinks are left unresolved.
+String _absoluteNormalized(String path) {
+  final absolute = Directory(path).absolute.path;
+  var normalized = Uri.file(absolute).normalizePath().toFilePath();
+  final sep = Platform.pathSeparator;
+  while (normalized.length > 1 && normalized.endsWith(sep)) {
+    normalized = normalized.substring(0, normalized.length - 1);
+  }
+  return normalized;
 }

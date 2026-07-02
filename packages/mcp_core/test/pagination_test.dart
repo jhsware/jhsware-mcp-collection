@@ -58,6 +58,15 @@ void main() {
         'hello...',
       );
     });
+
+    test('never splits a surrogate pair at the cut boundary', () {
+      // Two emoji, each a UTF-16 surrogate pair (length 4). Cutting at 3 would
+      // split the second pair; the boundary must move back to 2 so the second
+      // emoji is dropped whole and no lone surrogate remains.
+      final result = truncateText('😀😀', maxChars: 3, marker: '_');
+      expect(result, '😀_');
+      expect(result.runes.length, 2);
+    });
   });
 
   group('computeNextOffset', () {

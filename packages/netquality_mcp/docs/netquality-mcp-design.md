@@ -181,11 +181,18 @@ Lifecycle:
    light probes, appends a sample to rolling aggregates, and — when a tick
    crosses a drop threshold (e.g. a failed latency/DNS round, or loss/latency
    over a limit) — records an **incident** with a timestamp and monotonic index.
+   The loop is fully guarded: a probe that throws unexpectedly is recorded as a
+   `probe-error` incident (and counted in `tick_errors`) and the loop continues;
+   no probe failure can crash the server with an unhandled async error.
 2. **status** — return rolling aggregates (uptime %, latency/jitter/loss
-   `summarize()`, sample count, elapsed) and **incidents after `cursor`**, plus
-   `next_cursor`. This cursor-based feedback lets a caller poll periodically and
-   only see what is new (reusing the `mcp_core` pagination/cursor convention).
-3. **stop** — end the loop and return the final **verdict**:
+   `summarize()`, sample count, elapsed, `tick_errors`) and **incidents after
+   `cursor`**, plus `next_cursor`. This cursor-based feedback lets a caller poll
+   periodically and only see what is new (reusing the `mcp_core` pagination/cursor
+   convention). Once a session finishes, its `elapsed`/`ticks` are **frozen** at
+   the finish point, so a finished session never reports an ever-growing elapsed.
+3. **stop** — end the loop **promptly** (the inter-tick sleep is raced against a
+   stop signal, so a stop mid-interval does not wait out the remaining interval)
+   and return the final **verdict**:
    - `stable` — no/again-negligible incidents, metrics within `good`+.
    - `marginal` — occasional incidents or `fair` metrics.
    - `unstable` — frequent incidents / sustained `poor` metrics (the
@@ -193,9 +200,12 @@ Lifecycle:
 4. **list** — enumerate sessions with state (`running`/`stopped`), start/last-tick
    times and a one-line summary.
 
-Sessions live for the lifetime of the server process (in-memory map). Bounding by
-`duration_minutes` ensures a monitor started and forgotten eventually stops on
-its own.
+Sessions live in an in-memory registry. Bounding by `duration_minutes` ensures a
+monitor started and forgotten eventually stops on its own, and the registry
+retains at most `maxFinished` (default 20) finished sessions — evicting the
+oldest first, never a running one — so memory stays bounded on a long-lived
+server. Latency targets accept IPv4/hostnames as well as IPv6 (`[::1]:443` or a
+bare `2606:4700::1111`).
 
 ## 8. Testing approach
 

@@ -132,7 +132,7 @@ const Map<String, Map<String, dynamic>> _baseHappyPath = {
     'confirm': true,
   },
   'wifi-status': {},
-  'set-wifi': {'radio': '2g', 'enabled': true},
+  'set-wifi': {'radio': '2g', 'enabled': true, 'confirm': true},
   'data-usage': {},
   'set-data-limit': {'limit_mb': 1000},
   'failover-status': {},
@@ -204,7 +204,11 @@ void main() {
         final args = <String, dynamic>{
           'operation': operation,
           ...?happyPath[operation],
-        }..remove('confirm');
+        }
+          ..remove('confirm')
+          // dry-run-exempt ops (restore-state) still gate a real (non-dry-run)
+          // apply, so drop dry_run to exercise the gate.
+          ..remove('dry_run');
         final result = await _dispatch(args);
         expect(_text(result), contains('disrupts the live system'));
       });
@@ -252,6 +256,67 @@ void main() {
         }, secret: 'pw');
         expect(_text(apply), isNot(startsWith('Error:')), reason: _text(apply));
         expect(_text(apply), contains('"applied": true'));
+      },
+    );
+
+    test(
+      'restore PUTs the original config payload, not the response envelope',
+      () async {
+        final dir = '${backupDir.path}/e2e_payload';
+        Object? capturedPutBody;
+        const payload = [
+          {'password': 'plain-secret', 'hostname': 'router'},
+        ];
+        final fake = FakeHttpClient.handler((request) {
+          final path = request.url.path;
+          if (path == '/api/login') {
+            return FakeResponse.json(200, data: {
+              'data': {'token': 't', 'expires': 299},
+            });
+          }
+          if (path == '/api/v1/system/config') {
+            if (request.method == 'PUT') {
+              capturedPutBody = jsonDecode(request.body);
+              return FakeResponse.json(200, data: {'success': true});
+            }
+            // GET returns the payload wrapped in a {success, data} envelope.
+            return FakeResponse.json(
+              200,
+              data: {'success': true, 'data': payload},
+            );
+          }
+          return FakeResponse(404, body: 'unexpected ${request.method} $path');
+        });
+        final cfg = ServerConfig(host: 'r', username: 'u', password: 'p');
+        RutosRestClient makeClient() => RutosRestClient(
+          config: cfg,
+          httpClient: JsonHttpClient(baseUrl: cfg.baseUrl, httpClient: fake),
+        );
+
+        final save = await buildTeltonikaRouter(
+          client: makeClient(),
+          backupSecret: 'pw',
+        ).dispatch({
+          'operation': 'save-state',
+          'path': dir,
+          'sections': 'system',
+          'overwrite': true,
+        });
+        expect(_text(save), isNot(startsWith('Error:')), reason: _text(save));
+
+        final apply = await buildTeltonikaRouter(
+          client: makeClient(),
+          backupSecret: 'pw',
+        ).dispatch({
+          'operation': 'restore-state',
+          'path': dir,
+          'sections': 'system',
+          'confirm': true,
+        });
+        expect(_text(apply), contains('"applied": true'), reason: _text(apply));
+
+        // The round-tripped PUT body is the ORIGINAL payload, not the envelope.
+        expect(capturedPutBody, payload);
       },
     );
 
@@ -331,7 +396,10 @@ void main() {
     });
 
     test('set-wifi requires a radio', () async {
-      final result = await _dispatch({'operation': 'set-wifi'});
+      // set-wifi is confirm-gated; pass confirm so the handler reaches its
+      // own required-argument validation.
+      final result =
+          await _dispatch({'operation': 'set-wifi', 'confirm': true});
       expect(_text(result), contains('required'));
     });
 
@@ -346,7 +414,10 @@ void main() {
     });
 
     test('restore-state requires a path', () async {
-      final result = await _dispatch({'operation': 'restore-state'});
+      // dry_run:true is exempt from the confirm gate, so it reaches the
+      // handler's required-path validation.
+      final result =
+          await _dispatch({'operation': 'restore-state', 'dry_run': true});
       expect(_text(result), contains('path'));
     });
 

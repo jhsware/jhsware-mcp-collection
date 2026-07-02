@@ -24,14 +24,21 @@ Provides:
   `measure()` helper times an async body, returning a `(value, elapsed)` record.
 - **OperationRouter** — registers a single MCP tool whose `operation` enum
   dispatches to per-operation handlers, merges each operation's JSON-schema
-  fragment into one input schema, and gates disruptive operations behind
-  `confirm: true`.
-- **ServerConfig** — parses host/username/password/insecure-tls/api-version and
-  an optional backup secret (`--backup-secret` / `${PREFIX}_BACKUP_SECRET`) from
-  CLI args with environment-variable fallbacks (configurable prefix); redacts
-  secrets in `toString()`.
+  fragment into one input schema (rejecting divergent re-declarations of a
+  shared parameter name at registration), gates disruptive operations behind
+  `confirm: true` (with an optional `dryRunExempt` escape so `dry_run: true`
+  previews skip the gate), and converts any uncaught handler exception into an
+  actionable error rather than letting it reach the MCP host.
+- **parseFlagArgs / ServerConfig** — `parseFlagArgs` is a shared `--flag value`
+  / `--flag=value` scanner (scalar, repeatable-list and boolean flags; a `--flag`
+  immediately followed by another `--flag` is treated as valueless instead of
+  swallowing it). `ServerConfig` parses host/username/password/insecure-tls/
+  api-version and an optional backup secret (`--backup-secret` /
+  `${PREFIX}_BACKUP_SECRET`) on top of it, with environment-variable fallbacks
+  (configurable prefix); redacts secrets in `toString()`.
 - **JsonHttpClient** — JSON GET/POST/PUT/DELETE with bearer-token injection, a
-  single re-auth retry on 401, optional self-signed TLS, a request timeout and
+  single re-auth retry on 401, optional self-signed TLS, a request timeout
+  covering both headers and body read (mapped to `ConnectionFailure`) and
   consistent error mapping.
 - **TokenSession** — caches an auth token, refreshes it before expiry and on
   demand, de-duplicates concurrent authentications, and never logs secrets.

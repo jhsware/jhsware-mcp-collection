@@ -84,11 +84,35 @@ class SocketLatencyProbe implements LatencyProbe {
 
 /// Parses a `host:port` [target] into its parts.
 ///
-/// A bare host (no `:port`) defaults to port 443. Returns `null` when the
-/// target is empty or the port is not a valid 1–65535 integer.
+/// Supports IPv4/hostnames (`host`, `host:port`), bracketed IPv6
+/// (`[::1]`, `[::1]:443`) and bare IPv6 (`2606:4700::1111`, treated as the
+/// address with the default port). A target with no explicit port defaults to
+/// port 443. Returns `null` when the target is empty or the port is not a valid
+/// 1–65535 integer.
 (String, int)? parseTarget(String target) {
   final trimmed = target.trim();
   if (trimmed.isEmpty) return null;
+
+  // Bracketed IPv6: [addr] or [addr]:port.
+  if (trimmed.startsWith('[')) {
+    final close = trimmed.indexOf(']');
+    if (close < 1) return null;
+    final host = trimmed.substring(1, close);
+    if (host.isEmpty) return null;
+    final rest = trimmed.substring(close + 1);
+    if (rest.isEmpty) return (host, 443);
+    if (!rest.startsWith(':')) return null;
+    final port = int.tryParse(rest.substring(1));
+    if (port == null || port < 1 || port > 65535) return null;
+    return (host, port);
+  }
+
+  // Bare IPv6 (no brackets): 2+ colons means the whole string is the address;
+  // there is no unambiguous `:port` suffix, so default the port.
+  if (':'.allMatches(trimmed).length >= 2) {
+    return (trimmed, 443);
+  }
+
   final colon = trimmed.lastIndexOf(':');
   if (colon < 0) return (trimmed, 443);
   final host = trimmed.substring(0, colon);

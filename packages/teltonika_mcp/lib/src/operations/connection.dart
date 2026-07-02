@@ -155,7 +155,11 @@ List<Operation> connectionOperations(RutosRestClient? client) {
     ),
     Operation(
       name: 'set-wifi',
-      description: 'Enable, disable or reconfigure a WiFi radio.',
+      description:
+          'Enable, disable or reconfigure a WiFi radio. May drop WiFi client '
+          'connectivity (disabling a radio or changing its SSID/password '
+          'disconnects associated clients).',
+      disruptive: true,
       schema: {
         'radio': JsonSchema.string(
           description:
@@ -163,7 +167,8 @@ List<Operation> connectionOperations(RutosRestClient? client) {
         ),
         'enabled': JsonSchema.boolean(
           description:
-              'Enable (true) or disable (false) the target (for set-wifi).',
+              'Enable (true) or disable (false) the target (for set-wifi / '
+              'set-ping-reboot).',
         ),
         'ssid': JsonSchema.string(
           description: 'WiFi SSID to set (for set-wifi).',

@@ -3,7 +3,7 @@ description: >-
   MCP server that measures internet connectivity quality and stability
   (latency, jitter, loss, DNS, throughput) against zero-setup public endpoints,
   with a quick spot-check mode and a long-running stability monitor.
-version: 0.1.0
+version: 0.2.0
 publish_to: none
 resolution: workspace
 

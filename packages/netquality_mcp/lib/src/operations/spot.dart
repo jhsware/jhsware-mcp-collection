@@ -254,13 +254,15 @@ List<Operation> spotOperations(NetQualityConfig config, SpotProbes probes) =>
             'the configured targets.',
         schema: {
           'samples': JsonSchema.integer(
-            description: 'Number of latency samples (1–100). Default: 10.',
+            description: 'Number of latency samples (1–100). Default: '
+                '10 (latency) / 5 (spot-check).',
           ),
           'interval_ms': JsonSchema.integer(
-            description: 'Delay between samples in milliseconds. Default: 200.',
+            description: 'Delay between latency samples in milliseconds. '
+                'Default: 200.',
           ),
           'target': JsonSchema.string(
-            description: 'Override target as host:port for this call.',
+            description: 'Override the latency target host:port.',
           ),
         },
         handler: guarded((args) => _latency(config, probes.latency, args)),
@@ -272,10 +274,10 @@ List<Operation> spotOperations(NetQualityConfig config, SpotProbes probes) =>
             'domains.',
         schema: {
           'domain': JsonSchema.string(
-            description: 'Single domain to resolve (default: configured set).',
+            description: 'Override the domain to resolve.',
           ),
           'resolver': JsonSchema.string(
-            description: 'Single DoH resolver URL (default: configured set).',
+            description: 'Override the DoH resolver URL.',
           ),
         },
         handler: guarded((args) => _dns(config, probes.dns, args)),
@@ -286,7 +288,7 @@ List<Operation> spotOperations(NetQualityConfig config, SpotProbes probes) =>
         schema: {
           'bytes': JsonSchema.integer(
             description: 'Payload size in bytes (10KB–100MB). Default: '
-                '10000000.',
+                '10000000 (download) / 5000000 (upload).',
           ),
         },
         handler: guarded((args) => _download(probes.throughput, args)),
@@ -296,8 +298,8 @@ List<Operation> spotOperations(NetQualityConfig config, SpotProbes probes) =>
         description: 'Measure uplink throughput (consumes data).',
         schema: {
           'bytes': JsonSchema.integer(
-            description:
-                'Payload size in bytes (10KB–100MB). Default: 5000000.',
+            description: 'Payload size in bytes (10KB–100MB). Default: '
+                '10000000 (download) / 5000000 (upload).',
           ),
         },
         handler: guarded((args) => _upload(probes.throughput, args)),
@@ -308,10 +310,12 @@ List<Operation> spotOperations(NetQualityConfig config, SpotProbes probes) =>
             'DNS, plus throughput unless skip_speed).',
         schema: {
           'samples': JsonSchema.integer(
-            description: 'Latency samples for the snapshot. Default: 5.',
+            description: 'Number of latency samples (1–100). Default: '
+                '10 (latency) / 5 (spot-check).',
           ),
           'interval_ms': JsonSchema.integer(
-            description: 'Delay between latency samples in ms. Default: 200.',
+            description: 'Delay between latency samples in milliseconds. '
+                'Default: 200.',
           ),
           'skip_speed': JsonSchema.boolean(
             description: 'Skip download/upload throughput (latency + DNS only). '

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:mcp_core/mcp_core.dart';
 import 'package:mcp_dart/mcp_dart.dart';
 import 'package:test/test.dart';
@@ -96,6 +98,127 @@ void main() {
     test('registerOn registers the tool without error', () {
       final server = McpServer(Implementation(name: 'demo', version: '0.1.0'));
       expect(() => _router().registerOn(server), returnsNormally);
+    });
+
+    test(
+      'dispatch converts a thrown handler exception into an actionable error',
+      () async {
+        final router =
+            OperationRouter(toolName: 'demo', toolDescription: 'demo tool')
+              ..register(
+                Operation(
+                  name: 'boom',
+                  description: 'always throws',
+                  handler: (_) async => throw StateError('kaboom'),
+                ),
+              );
+        final result = await router.dispatch({'operation': 'boom'});
+        expect(_text(result), contains('operation failed unexpectedly'));
+        expect(_text(result), contains('boom'));
+      },
+    );
+
+    test('register rejects a divergent re-declaration of a shared param', () {
+      final router =
+          OperationRouter(toolName: 'demo', toolDescription: 'demo tool')
+            ..register(
+              Operation(
+                name: 'save',
+                description: 'save',
+                schema: {'path': JsonSchema.string(description: 'save path')},
+                handler: (_) async => textResult('saved'),
+              ),
+            );
+      expect(
+        () => router.register(
+          Operation(
+            name: 'restore',
+            description: 'restore',
+            schema: {
+              'path': JsonSchema.string(description: 'a different doc'),
+            },
+            handler: (_) async => textResult('restored'),
+          ),
+        ),
+        throwsArgumentError,
+      );
+    });
+
+    test('register allows an identical re-declaration of a shared param', () {
+      JsonSchema pathParam() => JsonSchema.string(description: 'the path');
+      final router =
+          OperationRouter(toolName: 'demo', toolDescription: 'demo tool')
+            ..register(
+              Operation(
+                name: 'save',
+                description: 'save',
+                schema: {'path': pathParam()},
+                handler: (_) async => textResult('saved'),
+              ),
+            );
+      expect(
+        () => router.register(
+          Operation(
+            name: 'restore',
+            description: 'restore',
+            schema: {'path': pathParam()},
+            handler: (_) async => textResult('restored'),
+          ),
+        ),
+        returnsNormally,
+      );
+    });
+
+    group('dry-run-exempt disruptive operation', () {
+      OperationRouter dryRunRouter() =>
+          OperationRouter(toolName: 'demo', toolDescription: 'demo tool')
+            ..register(
+              Operation(
+                name: 'restore-state',
+                description: 'restore config',
+                disruptive: true,
+                dryRunExempt: true,
+                schema: {
+                  'dry_run': JsonSchema.boolean(description: 'preview only'),
+                },
+                handler: (args) async =>
+                    textResult('restore:dry_run=${args['dry_run']}'),
+              ),
+            );
+
+      test('still appears in disruptiveOperations', () {
+        expect(dryRunRouter().disruptiveOperations, ['restore-state']);
+      });
+
+      test('dispatches a dry-run preview without confirm', () async {
+        final result = await dryRunRouter().dispatch({
+          'operation': 'restore-state',
+          'dry_run': true,
+        });
+        expect(_text(result), 'restore:dry_run=true');
+      });
+
+      test('is still gated without confirm when it is not a dry run', () async {
+        final result = await dryRunRouter().dispatch({
+          'operation': 'restore-state',
+        });
+        expect(_text(result), contains('disrupts the live system'));
+      });
+
+      test('executes a real run with confirm', () async {
+        final result = await dryRunRouter().dispatch({
+          'operation': 'restore-state',
+          'confirm': true,
+        });
+        expect(_text(result), 'restore:dry_run=null');
+      });
+
+      test('confirm description mentions dry-run-exempt operations', () {
+        final schema = dryRunRouter().buildInputSchema();
+        final confirmJson = jsonEncode(schema.properties!['confirm']);
+        expect(confirmJson, contains('dry_run: true'));
+        expect(confirmJson, contains('restore-state'));
+      });
     });
   });
 }
