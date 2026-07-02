@@ -1,5 +1,32 @@
 # Changelog
 
+## [0.2.0] - Unreleased
+
+### Fixed / Changed (2026-07 code review)
+- **Backup round-trip correctness.** `save-state` now stores only the config
+  payload — a `{success, data}` response envelope is stripped via a documented
+  `unwrapConfigPayload` — and `restore-state` PUTs that payload back. Both
+  resolve the REST path from `ConfigSection.endpoint` (the catalogue is the
+  single source of truth) instead of a name-derived `<section>/config`.
+- **Confirm model aligned with the router.** `restore-state` is now
+  `disruptive: true` + dry-run-exempt (`dry_run: true` previews without
+  `confirm`; a real apply is router-gated on `confirm: true`) and appears in
+  `disruptiveOperations`; its schema declares `path`/`sections` (shared,
+  identical fragments with `save-state`). `set-wifi` is now `disruptive: true`.
+- **Optional `--backup-root`** (`/ ${PREFIX}_BACKUP_ROOT`): when set,
+  `save-state`/`restore-state` reject any path that does not resolve inside the
+  configured directory.
+- **`system-log` severity** is now a minimum-severity filter (returns entries at
+  or above the requested syslog level; `error`/`warn` aliases; tolerant of
+  unknown/absent severities).
+- **`set-ping-reboot`** accepts `enabled: false` to disable the watchdog (the
+  new `enabled` param is shared identically with `set-wifi`).
+- **`signal-sample`** now reuses `mcp_core`'s `clampLimit`/`summarize()` (output
+  `{min,max,avg}` unchanged), dropping duplicated local stats logic.
+- New **`docs/live-verification-checklist.md`** enumerating every `(verify)` REST
+  endpoint in phased, safe-to-run order; linked from the README and design doc.
+
+## [0.1.0] - Unreleased
 ## [0.1.0] - Unreleased
 
 ### Added

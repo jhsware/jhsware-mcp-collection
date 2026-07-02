@@ -30,6 +30,10 @@
 - `writeYaml`: throws `ArgumentError` on non-finite doubles (`NaN`/`Infinity`),
   which have no canonical YAML form `readYaml` could recover — keeping backups
   round-trippable.
+- `ServerConfig`: add an optional `backupRoot` (`--backup-root` /
+  `${envPrefix}_BACKUP_ROOT`), shown unredacted in `toString` (not a secret), for
+  servers that confine backup paths to a directory.
+
 ## 0.4.0
 
 - Add `SecretCodec`: passphrase-based authenticated encryption (PBKDF2-HMAC-
