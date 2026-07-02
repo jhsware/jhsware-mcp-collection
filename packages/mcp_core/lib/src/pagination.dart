@@ -41,6 +41,10 @@ int? _asInt(Object? raw) {
 /// Returns [value] unchanged when it already fits within [maxChars]. A negative
 /// [maxChars] is treated as `0`. The [marker] makes truncation explicit to the
 /// reader (an LLM) so it knows the text was shortened rather than complete.
+///
+/// The cut never splits a UTF-16 surrogate pair: if the code unit at the cut
+/// boundary is a high surrogate, the boundary is moved back one unit so an
+/// astral-plane character (e.g. an emoji) is dropped whole rather than halved.
 String truncateText(
   String value, {
   required int maxChars,
@@ -48,7 +52,14 @@ String truncateText(
 }) {
   final limit = maxChars < 0 ? 0 : maxChars;
   if (value.length <= limit) return value;
-  return value.substring(0, limit) + marker;
+  var cut = limit;
+  if (cut > 0) {
+    final boundaryUnit = value.codeUnitAt(cut - 1);
+    if (boundaryUnit >= 0xD800 && boundaryUnit <= 0xDBFF) {
+      cut -= 1;
+    }
+  }
+  return value.substring(0, cut) + marker;
 }
 
 /// Computes the offset of the next page, or `null` when the last page is

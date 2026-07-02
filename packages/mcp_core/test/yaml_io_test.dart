@@ -47,6 +47,21 @@ void main() {
       expect(writeYaml(true), 'true\n');
       expect(writeYaml(null), 'null\n');
     });
+
+    test('throws on non-finite doubles so backups stay round-trippable', () {
+      expect(() => writeYaml(double.nan), throwsArgumentError);
+      expect(() => writeYaml(double.infinity), throwsArgumentError);
+      expect(() => writeYaml(double.negativeInfinity), throwsArgumentError);
+      // Also when nested inside a structure.
+      expect(() => writeYaml({'x': double.infinity}), throwsArgumentError);
+      expect(() => writeYaml([1.0, double.nan]), throwsArgumentError);
+    });
+
+    test('finite doubles still round-trip', () {
+      expect(readYaml(writeYaml(3.14)), 3.14);
+      expect(readYaml(writeYaml(-0.5)), -0.5);
+      expect(readYaml(writeYaml(0.0)), 0.0);
+    });
   });
 
   group('writeYaml -> readYaml round-trip', () {

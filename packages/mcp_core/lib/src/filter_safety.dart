@@ -71,7 +71,7 @@ bool _containsCommandChaining(String input) {
       continue;
     }
 
-    if (char == r'\') {
+    if (char == r'\' && !inSingleQuote) {
       escaped = true;
       continue;
     }

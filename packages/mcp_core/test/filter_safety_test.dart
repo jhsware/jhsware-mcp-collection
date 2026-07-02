@@ -39,6 +39,19 @@ void main() {
       }
     });
 
+    test('a backslash inside single quotes does not escape the closing quote', () {
+      // POSIX: backslash is literal inside single quotes. The `\` must not
+      // consume the following `'`, so the `;` after it is a live chaining
+      // operator and the input must be DENIED.
+      final v = validateFilter(r"'\'; reboot'");
+      expect(v.isAllowed, isFalse, reason: r"'\'; reboot' must be rejected");
+      expect(v.reason, contains('chaining'));
+    });
+
+    test('a harmless backslash inside single quotes stays allowed', () {
+      expect(validateFilter(r"'a\b'").isAllowed, isTrue);
+    });
+
     test('rejects path traversal with a reason', () {
       final v = validateFilter('../etc/passwd');
       expect(v.isAllowed, isFalse);
