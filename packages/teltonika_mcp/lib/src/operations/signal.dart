@@ -49,10 +49,10 @@ Future<CallToolResult> _signalSample(
   RutosRestClient client,
   Map<String, dynamic> args,
 ) async {
-  final requested = (args['samples'] as num?)?.toInt() ?? 5;
-  final intervalMs = (args['interval_ms'] as num?)?.toInt() ?? 1000;
-  final count = requested.clamp(1, 60);
-  final interval = Duration(milliseconds: intervalMs.clamp(0, 10000));
+  final count = clampLimit(args['samples'], fallback: 5, min: 1, max: 60);
+  final intervalMs =
+      clampLimit(args['interval_ms'], fallback: 1000, min: 0, max: 10000);
+  final interval = Duration(milliseconds: intervalMs);
 
   final series = <Map<String, dynamic>>[];
   final rsrp = <num>[];
@@ -87,25 +87,21 @@ Future<CallToolResult> _signalSample(
     'interval_ms': interval.inMilliseconds,
     'series': series,
     'summary': {
-      'rsrp': _stats(rsrp),
-      'rsrq': _stats(rsrq),
-      'sinr': _stats(sinr),
-      'rssi': _stats(rssi),
+      'rsrp': _statsJson(rsrp),
+      'rsrq': _statsJson(rsrq),
+      'sinr': _statsJson(sinr),
+      'rssi': _statsJson(rssi),
     },
   });
 }
 
-Map<String, dynamic>? _stats(List<num> values) {
+/// Maps mcp_core's [summarize] onto the stable `{min, max, avg}` summary shape,
+/// or `null` for an empty series (unchanged output contract). Additional
+/// [Stats] fields (p50/p95/stddev/jitter) are intentionally not surfaced here.
+Map<String, dynamic>? _statsJson(List<num> values) {
   if (values.isEmpty) return null;
-  var min = values.first;
-  var max = values.first;
-  var sum = 0.0;
-  for (final value in values) {
-    if (value < min) min = value;
-    if (value > max) max = value;
-    sum += value;
-  }
-  return {'min': min, 'max': max, 'avg': sum / values.length};
+  final stats = summarize(values);
+  return {'min': stats.min, 'max': stats.max, 'avg': stats.avg};
 }
 
 Future<CallToolResult> _servingCell(

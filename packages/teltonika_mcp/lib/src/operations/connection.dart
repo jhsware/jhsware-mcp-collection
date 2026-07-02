@@ -167,7 +167,8 @@ List<Operation> connectionOperations(RutosRestClient? client) {
         ),
         'enabled': JsonSchema.boolean(
           description:
-              'Enable (true) or disable (false) the target (for set-wifi).',
+              'Enable (true) or disable (false) the target (for set-wifi / '
+              'set-ping-reboot).',
         ),
         'ssid': JsonSchema.string(
           description: 'WiFi SSID to set (for set-wifi).',

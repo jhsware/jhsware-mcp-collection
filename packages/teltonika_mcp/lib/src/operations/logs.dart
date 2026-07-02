@@ -14,6 +14,25 @@ const int _maxLines = 1000;
 /// Per-message character cap; longer messages are truncated with a marker.
 const int _maxMessageChars = 500;
 
+/// Syslog severity ranks (RFC 5424): lower is more severe. Common aliases
+/// (`error`→err, `warn`→warning) are included so callers can use either name.
+const Map<String, int> _syslogSeverity = {
+  'emerg': 0,
+  'alert': 1,
+  'crit': 2,
+  'err': 3,
+  'error': 3,
+  'warning': 4,
+  'warn': 4,
+  'notice': 5,
+  'info': 6,
+  'debug': 7,
+};
+
+/// The syslog rank of [name], or `null` when [name] is null or unrecognised.
+int? _severityRank(String? name) =>
+    name == null ? null : _syslogSeverity[name.trim().toLowerCase()];
+
 Future<CallToolResult> _systemLog(
   RutosRestClient client,
   Map<String, dynamic> args,
@@ -64,9 +83,17 @@ Future<CallToolResult> _systemLog(
   var entries = page.entries;
 
   if (severity != null && severity.isNotEmpty) {
-    final wanted = severity.toLowerCase();
-    entries =
-        entries.where((e) => e.severity?.toLowerCase() == wanted).toList();
+    final wantedRank = _severityRank(severity);
+    // Minimum-severity match: keep entries at-or-more-severe than the requested
+    // level (lower rank = more severe). Entries with an unknown/absent severity
+    // are kept (tolerant). If the requested level itself is unrecognised, skip
+    // the client-side filter.
+    if (wantedRank != null) {
+      entries = entries.where((e) {
+        final rank = _severityRank(e.severity);
+        return rank == null || rank <= wantedRank;
+      }).toList();
+    }
   }
   if (grep != null && grep.isNotEmpty) {
     final needle = grep.toLowerCase();
@@ -134,8 +161,10 @@ List<Operation> logOperations(RutosRestClient? client) {
         ),
         'severity': JsonSchema.string(
           description:
-              'Minimum/exact severity filter (for system-log), e.g. err, '
-              'warning, info. Matches normalized syslog level names.',
+              'Minimum severity filter (for system-log), e.g. err, warning, '
+              'info: returns entries at or above the given syslog level '
+              '(emerg>alert>crit>err>warning>notice>info>debug; error/warn '
+              'aliases accepted).',
         ),
         'since': JsonSchema.string(
           description:

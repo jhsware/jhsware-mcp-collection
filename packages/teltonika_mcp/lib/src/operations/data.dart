@@ -73,9 +73,18 @@ Future<CallToolResult> _setPingReboot(
 ) async {
   final host = (args['host'] as String?)?.trim();
   final target = (host == null || host.isEmpty) ? '8.8.8.8' : host;
-  final body = <String, dynamic>{'enabled': true, 'host': target};
+  // Default true for backward compatibility; enabled:false disables the
+  // watchdog (and omits the host).
+  final enabled = args['enabled'] as bool? ?? true;
+  final body = <String, dynamic>{
+    'enabled': enabled,
+    if (enabled) 'host': target,
+  };
   await client.putJson('ping_reboot/config', body: body); // TODO(verify)
-  return jsonResult({'enabled': true, 'host': target});
+  return jsonResult({
+    'enabled': enabled,
+    if (enabled) 'host': target,
+  });
 }
 
 Future<CallToolResult> _reboot(
@@ -130,6 +139,11 @@ List<Operation> dataFailoverOperations(RutosRestClient? client) {
           description:
               'Ping target host/IP (for set-ping-reboot / ping). '
               'Default: 8.8.8.8.',
+        ),
+        'enabled': JsonSchema.boolean(
+          description:
+              'Enable (true) or disable (false) the target (for set-wifi / '
+              'set-ping-reboot).',
         ),
       },
       handler: withClient(client, _setPingReboot),
