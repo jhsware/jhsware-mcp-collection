@@ -1,3 +1,5 @@
+import 'package:mcp_core/mcp_core.dart';
+
 /// Connectivity-quality probe configuration for `netquality_mcp`.
 ///
 /// Every value has a sensible public default, so the server runs with **no**
@@ -77,47 +79,17 @@ class NetQualityConfig {
     String envPrefix = 'NETQUALITY',
   }) {
     final environment = env ?? const <String, String>{};
-    final scalars = <String, String>{};
-    final lists = <String, List<String>>{
-      'doh': <String>[],
-      'latency-target': <String>[],
-      'dns-domain': <String>[],
-    };
-    var insecureFlag = false;
-
-    void apply(String key, String value) {
-      final list = lists[key];
-      if (list != null) {
-        list.add(value);
-      } else {
-        scalars[key] = value;
-      }
-    }
-
-    String? pendingKey;
-    for (final arg in args) {
-      if (pendingKey != null) {
-        apply(pendingKey, arg);
-        pendingKey = null;
-        continue;
-      }
-      if (!arg.startsWith('--')) continue;
-      final body = arg.substring(2);
-      final eq = body.indexOf('=');
-      if (eq >= 0) {
-        final key = body.substring(0, eq);
-        final value = body.substring(eq + 1);
-        if (key == 'insecure-tls') {
-          insecureFlag = value.toLowerCase() != 'false';
-        } else {
-          apply(key, value);
-        }
-      } else if (body == 'insecure-tls') {
-        insecureFlag = true;
-      } else {
-        pendingKey = body;
-      }
-    }
+    // Shared scanner (mcp_core): boolean insecure-tls, repeatable list flags,
+    // and the fix where a `--flag` followed by another `--flag` is not consumed
+    // as a value (so `--doh --download-url x` leaves the DoH list untouched).
+    final scan = parseFlagArgs(
+      args,
+      booleanFlags: const <String>{'insecure-tls'},
+      listFlags: const <String>{'doh', 'latency-target', 'dns-domain'},
+    );
+    final scalars = scan.scalars;
+    final lists = scan.lists;
+    final insecureFlag = scan.booleans.contains('insecure-tls');
 
     String scalar(String flag, String envSuffix, String fallback) =>
         scalars[flag] ?? environment['${envPrefix}_$envSuffix'] ?? fallback;
@@ -127,7 +99,7 @@ class NetQualityConfig {
       String envSuffix,
       List<String> fallback,
     ) {
-      final fromArgs = lists[flag]!;
+      final fromArgs = lists[flag] ?? const <String>[];
       if (fromArgs.isNotEmpty) {
         return List<String>.unmodifiable(fromArgs);
       }

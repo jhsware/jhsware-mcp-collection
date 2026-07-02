@@ -86,6 +86,22 @@ void main() {
         env: const {'NETQUALITY_DOWNLOAD_URL': 'https://env/down'},
       );
       expect(c.downloadUrl, 'https://arg/down');
+      expect(c.downloadUrl, 'https://arg/down');
+    });
+
+    test('a valueless list flag does not consume the next flag', () {
+      // `--doh` has no value and must NOT swallow `--download-url`; the DoH list
+      // stays at its defaults and download-url is set to x.
+      final c = NetQualityConfig.parse(const [
+        '--doh',
+        '--download-url',
+        'x',
+      ]);
+      expect(c.downloadUrl, 'x');
+      expect(c.dohResolvers, <String>[
+        'https://cloudflare-dns.com/dns-query',
+        'https://dns.google/resolve',
+      ]);
     });
   });
 }
