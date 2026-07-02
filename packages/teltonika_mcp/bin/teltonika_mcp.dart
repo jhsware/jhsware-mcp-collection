@@ -12,7 +12,8 @@ Future<void> main(List<String> arguments) async {
     stderr.writeln(
       'Provide --host, --username and --password (or the TELTONIKA_HOST, '
       'TELTONIKA_USERNAME and TELTONIKA_PASSWORD environment variables). '
-      'Optional: --insecure-tls, --api-version.',
+      'Optional: --insecure-tls, --api-version, --backup-secret, '
+      '--backup-root (restrict save-state/restore-state paths to a directory).',
     );
     exitCode = 64; // EX_USAGE
     return;

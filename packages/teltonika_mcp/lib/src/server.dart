@@ -20,10 +20,12 @@ import 'operations/status.dart';
 import 'rutos/rest_client.dart';
 
 /// Builds the 25 operations (8 capability groups), binding handlers to [client]
-/// and threading [backupSecret] into the state backup/restore operations.
+/// and threading [backupSecret]/[backupRoot] into the state backup/restore
+/// operations.
 List<Operation> _buildOperations(
   RutosRestClient? client, {
   String? backupSecret,
+  String? backupRoot,
 }) => <Operation>[
   ...signalOperations(client),
   ...bandOperations(client),
@@ -32,11 +34,15 @@ List<Operation> _buildOperations(
   ...deviceOperations(client),
   ...logOperations(client),
   ...statusOperations(client),
-  ...stateOperations(client, backupSecret: backupSecret),
+  ...stateOperations(
+    client,
+    backupSecret: backupSecret,
+    backupRoot: backupRoot,
+  ),
 ];
 
 /// Builds the `teltonika` [OperationRouter], binding handlers to [client] and
-/// threading [backupSecret] into `save-state`.
+/// threading [backupSecret]/[backupRoot] into the state operations.
 ///
 /// Exposed for testing the operation surface and dispatch behaviour without
 /// standing up an [McpServer]. With no [client], implemented operations return
@@ -44,6 +50,7 @@ List<Operation> _buildOperations(
 OperationRouter buildTeltonikaRouter({
   RutosRestClient? client,
   String? backupSecret,
+  String? backupRoot,
 }) {
   return OperationRouter(
     toolName: 'teltonika',
@@ -54,7 +61,11 @@ OperationRouter buildTeltonikaRouter({
         'reboot, encrypted configuration backup (save-state), and read-only '
         'system-log access for diagnostics. Operations that disrupt the live '
         'connection require confirm: true.',
-  )..registerAll(_buildOperations(client, backupSecret: backupSecret));
+  )..registerAll(_buildOperations(
+      client,
+      backupSecret: backupSecret,
+      backupRoot: backupRoot,
+    ));
 }
 
 /// All operation names exposed by the `teltonika` tool, in registration order.
@@ -82,6 +93,7 @@ McpServer createTeltonikaServer([ServerConfig? config]) {
   buildTeltonikaRouter(
     client: client,
     backupSecret: config?.backupSecret,
+    backupRoot: config?.backupRoot,
   ).registerOn(server);
   return server;
 }

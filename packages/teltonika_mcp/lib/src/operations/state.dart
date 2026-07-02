@@ -21,6 +21,7 @@ import 'signal.dart' show firstModem;
 List<Operation> stateOperations(
   RutosRestClient? client, {
   String? backupSecret,
+  String? backupRoot,
 }) {
   // `path` and `sections` are shared by save-state and restore-state; the same
   // JsonSchema instances are reused so the router's schema-collision check sees
@@ -58,7 +59,8 @@ List<Operation> stateOperations(
       },
       handler: withClient(
         client,
-        (c, args) => _saveState(c, args, backupSecret: backupSecret),
+        (c, args) =>
+            _saveState(c, args, backupSecret: backupSecret, backupRoot: backupRoot),
       ),
     ),
     Operation(
@@ -84,7 +86,12 @@ List<Operation> stateOperations(
       },
       handler: withClient(
         client,
-        (c, args) => _restoreState(c, args, backupSecret: backupSecret),
+        (c, args) => _restoreState(
+          c,
+          args,
+          backupSecret: backupSecret,
+          backupRoot: backupRoot,
+        ),
       ),
     ),
   ];
@@ -94,6 +101,7 @@ Future<CallToolResult> _saveState(
   RutosRestClient client,
   Map<String, dynamic> args, {
   String? backupSecret,
+  String? backupRoot,
 }) async {
   final rawPath = (args['path'] as String?)?.trim();
   if (rawPath == null || rawPath.isEmpty) {
@@ -110,6 +118,13 @@ Future<CallToolResult> _saveState(
       suggestion:
           'Use a plain absolute or relative directory path without ".." '
           'segments.',
+    );
+  }
+  final rootError = validateBackupRoot(rawPath, backupRoot);
+  if (rootError != null) {
+    return actionableError(
+      rootError,
+      suggestion: 'Choose a path inside the configured backup root.',
     );
   }
 
@@ -231,6 +246,7 @@ Future<CallToolResult> _restoreState(
   RutosRestClient client,
   Map<String, dynamic> args, {
   String? backupSecret,
+  String? backupRoot,
 }) async {
   final rawPath = (args['path'] as String?)?.trim();
   if (rawPath == null || rawPath.isEmpty) {
@@ -246,6 +262,13 @@ Future<CallToolResult> _restoreState(
       suggestion:
           'Use a plain absolute or relative directory path without ".." '
           'segments.',
+    );
+  }
+  final rootError = validateBackupRoot(rawPath, backupRoot);
+  if (rootError != null) {
+    return actionableError(
+      rootError,
+      suggestion: 'Choose a path inside the configured backup root.',
     );
   }
   final directory = Directory(rawPath);
@@ -429,4 +452,41 @@ String? validateBackupPath(String path) {
   final segments = trimmed.split(RegExp(r'[/\\]'));
   if (segments.contains('..')) return 'path must not contain ".." segments';
   return null;
+}
+
+/// Validates a backup [path] against an optional [root] scope.
+///
+/// Returns `null` when [root] is null/empty (no restriction) or when [path]
+/// resolves inside [root]; otherwise returns an actionable error message.
+///
+/// Both paths are made absolute (relative paths resolve against the current
+/// working directory) and normalised (`.`/`..` collapsed). Symlinks are NOT
+/// resolved, so a symlink inside the root that points elsewhere is accepted —
+/// the check guards against accidental out-of-root writes, not a hostile
+/// operator.
+String? validateBackupRoot(String path, String? root) {
+  if (root == null || root.trim().isEmpty) return null;
+  final normalizedRoot = _absoluteNormalized(root);
+  final normalizedPath = _absoluteNormalized(path);
+  final sep = Platform.pathSeparator;
+  final rootPrefix =
+      normalizedRoot.endsWith(sep) ? normalizedRoot : '$normalizedRoot$sep';
+  if (normalizedPath == normalizedRoot ||
+      normalizedPath.startsWith(rootPrefix)) {
+    return null;
+  }
+  return 'The backup path must be inside the configured backup root '
+      '"$normalizedRoot".';
+}
+
+/// Resolves [path] to an absolute, normalised filesystem path (no trailing
+/// separator, `.`/`..` collapsed). Symlinks are left unresolved.
+String _absoluteNormalized(String path) {
+  final absolute = Directory(path).absolute.path;
+  var normalized = Uri.file(absolute).normalizePath().toFilePath();
+  final sep = Platform.pathSeparator;
+  while (normalized.length > 1 && normalized.endsWith(sep)) {
+    normalized = normalized.substring(0, normalized.length - 1);
+  }
+  return normalized;
 }

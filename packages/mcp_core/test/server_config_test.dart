@@ -168,5 +168,38 @@ void main() {
       ]);
       expect(config.insecureTls, isFalse);
     });
+
+    test('parses --backup-root and shows it (unredacted) in toString', () {
+      final config = ServerConfig.parse([
+        '--host', 'h',
+        '--username', 'u',
+        '--password', 'p',
+        '--backup-root', '/srv/backups',
+      ]);
+      expect(config.backupRoot, '/srv/backups');
+      expect(config.toString(), contains('backupRoot: /srv/backups'));
+    });
+
+    test('reads the backup root from the environment', () {
+      final config = ServerConfig.parse(
+        const [],
+        env: const {
+          'TELTONIKA_HOST': 'h',
+          'TELTONIKA_USERNAME': 'u',
+          'TELTONIKA_PASSWORD': 'p',
+          'TELTONIKA_BACKUP_ROOT': '/data/telt',
+        },
+      );
+      expect(config.backupRoot, '/data/telt');
+    });
+
+    test('the backup root is optional (its absence is non-fatal)', () {
+      final config = ServerConfig.parse([
+        '--host', 'h',
+        '--username', 'u',
+        '--password', 'p',
+      ]);
+      expect(config.backupRoot, isNull);
+    });
   });
 }

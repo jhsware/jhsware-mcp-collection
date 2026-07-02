@@ -223,4 +223,29 @@ void main() {
     final ntp = File('${tmp.path}/b/ntpclient.yaml').readAsStringSync();
     expect(ntp, contains('server: pool.ntp.org'));
   });
+
+  test('with backup-root set, allows inside-root and rejects outside-root', () async {
+    final root = Directory.systemTemp.createTempSync('telt_save_root_');
+    addTearDown(() {
+      if (root.existsSync()) root.deleteSync(recursive: true);
+    });
+    final op = stateOperations(
+      _client(),
+      backupSecret: 'pw',
+      backupRoot: root.path,
+    ).firstWhere((o) => o.name == 'save-state');
+
+    final inside = await op.handler({
+      'path': '${root.path}/backup',
+      'sections': 'wireless',
+    });
+    expect(_text(inside), isNot(startsWith('Error:')), reason: _text(inside));
+
+    final outside = await op.handler({
+      'path': '${tmp.path}/elsewhere',
+      'sections': 'wireless',
+    });
+    expect(_text(outside), startsWith('Error:'));
+    expect(_text(outside), contains('backup root'));
+  });
 }
