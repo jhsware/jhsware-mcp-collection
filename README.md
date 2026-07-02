@@ -66,7 +66,7 @@ dart run netquality_mcp
 
 ## Design documents
 
-- `teltonika_mcp`: [packages/teltonika_mcp/docs/teltonika-mcp-design.md](packages/teltonika_mcp/docs/teltonika-mcp-design.md)
+- `teltonika_mcp`: [design](packages/teltonika_mcp/docs/teltonika-mcp-design.md) · [live-verification checklist](packages/teltonika_mcp/docs/live-verification-checklist.md)
 - `netquality_mcp`: [packages/netquality_mcp/docs/netquality-mcp-design.md](packages/netquality_mcp/docs/netquality-mcp-design.md)
 
 ## License

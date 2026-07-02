@@ -37,3 +37,30 @@ file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.
   and an injectable probe layer (`http.Client` + `Clock`), with unit,
   golden-regression and integration tests.
 - `unifi_mcp` package: placeholder scaffold so the workspace resolves.
+
+### Changed / Fixed — 2026-07 code review
+
+A workspace-wide hardening pass landed the 2026-07-02 review findings in
+dependency order (`mcp_core` → `netquality_mcp` → `teltonika_mcp` → workspace
+polish). See each package's CHANGELOG for details.
+
+- `mcp_core` → **0.5.0**: full-request HTTP timeout + `TimeoutException` →
+  `ConnectionFailure` mapping; `OperationRouter.dispatch` catch-all guard;
+  schema-collision detection in `register()`; `Operation.dryRunExempt` gating;
+  shared `parseFlagArgs` (fixes `--flag --flag` value consumption); filter
+  single-quote-backslash fix; surrogate-safe `truncateText`; non-finite-double
+  `writeYaml` guard; optional `ServerConfig.backupRoot`.
+- `netquality_mcp` → **0.2.0**: prompt `stability-stop` (interruptible sleep);
+  frozen elapsed at finish; guarded probe loop (`probe-error` incidents +
+  `tick_errors`); bounded `MonitorRegistry`; download stream deadline + 2xx
+  status; DoH resolver fallback + query-param merge; IPv6 latency targets; no
+  import-time `http.Client` leak; config on `parseFlagArgs`.
+- `teltonika_mcp` → **0.2.0**: true backup save→restore round-trip via catalogue
+  endpoints (`unwrapConfigPayload`); `restore-state` dry-run-exempt disruptive +
+  `set-wifi` disruptive; optional `--backup-root` path scoping; minimum-severity
+  log filter; `set-ping-reboot` disable; `signal-sample` reuses `mcp_core` stats;
+  new `docs/live-verification-checklist.md`.
+- Workspace: `unifi_mcp` bin uses `mcp_core`'s `runStdioServer`; unused root
+  `pubspec.yaml` dependencies (`args`, `logging`, `meta`, `path`, `build_runner`)
+  pruned. Evaluated (and deferred) migrating from `mcp_dart` to the still-
+  experimental official `package:dart_mcp`.
