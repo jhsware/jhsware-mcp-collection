@@ -132,7 +132,7 @@ const Map<String, Map<String, dynamic>> _baseHappyPath = {
     'confirm': true,
   },
   'wifi-status': {},
-  'set-wifi': {'radio': '2g', 'enabled': true},
+  'set-wifi': {'radio': '2g', 'enabled': true, 'confirm': true},
   'data-usage': {},
   'set-data-limit': {'limit_mb': 1000},
   'failover-status': {},
@@ -204,7 +204,11 @@ void main() {
         final args = <String, dynamic>{
           'operation': operation,
           ...?happyPath[operation],
-        }..remove('confirm');
+        }
+          ..remove('confirm')
+          // dry-run-exempt ops (restore-state) still gate a real (non-dry-run)
+          // apply, so drop dry_run to exercise the gate.
+          ..remove('dry_run');
         final result = await _dispatch(args);
         expect(_text(result), contains('disrupts the live system'));
       });
@@ -392,7 +396,10 @@ void main() {
     });
 
     test('set-wifi requires a radio', () async {
-      final result = await _dispatch({'operation': 'set-wifi'});
+      // set-wifi is confirm-gated; pass confirm so the handler reaches its
+      // own required-argument validation.
+      final result =
+          await _dispatch({'operation': 'set-wifi', 'confirm': true});
       expect(_text(result), contains('required'));
     });
 
@@ -407,7 +414,10 @@ void main() {
     });
 
     test('restore-state requires a path', () async {
-      final result = await _dispatch({'operation': 'restore-state'});
+      // dry_run:true is exempt from the confirm gate, so it reaches the
+      // handler's required-path validation.
+      final result =
+          await _dispatch({'operation': 'restore-state', 'dry_run': true});
       expect(_text(result), contains('path'));
     });
 

@@ -22,6 +22,21 @@ List<Operation> stateOperations(
   RutosRestClient? client, {
   String? backupSecret,
 }) {
+  // `path` and `sections` are shared by save-state and restore-state; the same
+  // JsonSchema instances are reused so the router's schema-collision check sees
+  // identical fragments (per mcp_core's collision rules).
+  final pathParam = JsonSchema.string(
+    description:
+        'Target directory on the MCP host: where save-state writes the '
+        'backup (created if absent) and where restore-state reads it. '
+        'Required.',
+  );
+  final sectionsParam = JsonSchema.string(
+    description:
+        'Optional comma-separated subset of config sections (default: '
+        'all catalogued sections). Applies to save-state and '
+        'restore-state.',
+  );
   return <Operation>[
     Operation(
       name: 'save-state',
@@ -30,18 +45,8 @@ List<Operation> stateOperations(
           'human-readable YAML files (one per section), encrypting sensitive '
           'values in place. Reads only — it does not change the device.',
       schema: {
-        'path': JsonSchema.string(
-          description:
-              'Target directory on the MCP host: where save-state writes the '
-              'backup (created if absent) and where restore-state reads it. '
-              'Required.',
-        ),
-        'sections': JsonSchema.string(
-          description:
-              'Optional comma-separated subset of config sections (default: '
-              'all catalogued sections). Applies to save-state and '
-              'restore-state.',
-        ),
+        'path': pathParam,
+        'sections': sectionsParam,
         'overwrite': JsonSchema.boolean(
           description:
               'Allow save-state to write into a non-empty directory. '
@@ -64,7 +69,13 @@ List<Operation> stateOperations(
           'safe order. Use dry_run:true to preview without changes; the real '
           'apply requires confirm:true and overwrites live config (may drop '
           'the connection).',
+      // Disruptive, but dry-run-exempt: a dry_run:true preview is allowed
+      // without confirm; a real apply is gated by the router on confirm:true.
+      disruptive: true,
+      dryRunExempt: true,
       schema: {
+        'path': pathParam,
+        'sections': sectionsParam,
         'dry_run': JsonSchema.boolean(
           description:
               'Preview the restore plan (sections, decrypted-field counts, '

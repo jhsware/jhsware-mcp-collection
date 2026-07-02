@@ -157,19 +157,24 @@ void main() {
     });
 
     test('set-wifi requires a radio', () async {
-      final result = await _dispatch(_client(), {'operation': 'set-wifi'});
+      final result =
+          await _dispatch(_client(), {'operation': 'set-wifi', 'confirm': true});
       expect(_text(result), contains('required'));
     });
 
     test('set-wifi rejects an invalid radio', () async {
-      final result =
-          await _dispatch(_client(), {'operation': 'set-wifi', 'radio': '6g'});
+      final result = await _dispatch(
+        _client(),
+        {'operation': 'set-wifi', 'radio': '6g', 'confirm': true},
+      );
       expect(_text(result), contains('Invalid radio'));
     });
 
     test('set-wifi with no change is rejected', () async {
-      final result =
-          await _dispatch(_client(), {'operation': 'set-wifi', 'radio': '2g'});
+      final result = await _dispatch(
+        _client(),
+        {'operation': 'set-wifi', 'radio': '2g', 'confirm': true},
+      );
       expect(_text(result), contains('Nothing to change'));
     });
 
@@ -178,7 +183,7 @@ void main() {
       final client = _client(onPut: (body) => putBody = body);
       final json = _json(await _dispatch(
         client,
-        {'operation': 'set-wifi', 'radio': '5g', 'enabled': false},
+        {'operation': 'set-wifi', 'radio': '5g', 'enabled': false, 'confirm': true},
       ));
       expect(putBody, contains('"radio":"5g"'));
       expect(putBody, contains('"enabled":false'));
@@ -194,7 +199,8 @@ void main() {
           'operation': 'set-wifi',
           'radio': '2g',
           'ssid': 'New',
-          'password': 'topsecret'
+          'password': 'topsecret',
+          'confirm': true,
         },
       );
       // The password is sent to the device but never returned in the result.
