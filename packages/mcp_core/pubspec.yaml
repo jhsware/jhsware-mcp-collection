@@ -5,7 +5,7 @@ description: >-
   parsing, a JSON HTTP client (bearer auth, retry, self-signed TLS), a
   token-session cache, a stdio bootstrap helper, secret-safe logging, a
   passphrase secret codec, and canonical YAML I/O.
-version: 0.4.0
+version: 0.5.0
 publish_to: none
 resolution: workspace
 
