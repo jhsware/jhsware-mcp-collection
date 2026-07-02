@@ -75,6 +75,14 @@ for the MCP for two reasons:
 
 ## 3. The RutOS REST API (firmware 7.x)
 
+Endpoint paths in this section marked **(verify)** are best-guesses that have not
+yet been confirmed against a live TCR100. The
+[live-verification checklist](live-verification-checklist.md) enumerates every
+`(verify)` endpoint with a safe, phased procedure for confirming it. Backup
+sections are resolved from a single source of truth — the
+`ConfigSection.endpoint` catalogue in `backup/config_sections.dart` — which the
+REST client's `getConfig`/`putConfig` use directly.
+
 The TCR100 exposes a RESTful HTTP API on the device itself. Key properties used
 by this design:
 
@@ -175,6 +183,7 @@ lib/src/model/…             typed parsing of status/config payloads
 | Allow self-signed TLS | `--insecure-tls` | `TELTONIKA_INSECURE_TLS` | `false` | Router cert is self-signed; ideally pin it instead |
 | API version | `--api-version` | `TELTONIKA_API_VERSION` | `v1` | Pins the `/api/<version>` prefix |
 | Backup secret | `--backup-secret` | `TELTONIKA_BACKUP_SECRET` | — | Passphrase for `save-state` / `restore-state` per-field encryption; required when a backup contains secrets. Never logged or written to disk |
+| Backup root | `--backup-root` | `TELTONIKA_BACKUP_ROOT` | — | Optional. When set, `save-state` / `restore-state` paths must resolve inside this directory (else an actionable error). Not a secret |
 
 Credentials are never logged. The recommended deployment uses a **dedicated
 RutOS user** scoped to the needed API groups rather than the primary `admin`
@@ -372,10 +381,17 @@ to lock the band that gave the best stable SINR.
 
 Operations are classified as **safe** (read-only / inspection) or **disruptive**
 (affect connectivity or device state). Disruptive operations —
-`set-band`, `set-operator`, `scan-operators`, `set-connection-mode`, `reboot` —
-**require `confirm: true`**; without it the tool returns an actionable error
-explaining the impact and how to proceed. This prevents an assistant from, say,
-rebooting the only uplink or dropping the public-IP handoff to UniFi mid-session.
+`set-band`, `set-operator`, `scan-operators`, `set-connection-mode`, `set-wifi`,
+`restore-state`, `reboot` — **require `confirm: true`**; without it the router
+returns an actionable error explaining the impact and how to proceed. This
+prevents an assistant from, say, rebooting the only uplink, dropping WiFi
+clients, or overwriting live config mid-session.
+
+`restore-state` is **dry-run-exempt**: it is `disruptive: true` but a
+`dry_run: true` preview is allowed through the router gate without `confirm`
+(via `mcp_core`'s `Operation.dryRunExempt`), so a plan can be previewed safely
+while a real apply still requires `confirm: true`. The handler keeps its own
+`confirm` check as defence-in-depth for direct (non-router) invocation.
 
 Additional guards:
 
@@ -386,13 +402,15 @@ Additional guards:
   focused confirmation: after `set-operator`/`set-band` check `modem-status` /
   `antenna-status`; after `set-connection-mode`/`reboot` check `uplink-status`.
 - **Configuration backup & restore.** `save-state` is read-only on the device
-  (it GETs config and writes an encrypted local backup). `restore-state`
-  rewrites live config and is therefore **confirm-gated inside the handler**
-  (rather than via the router `disruptive` flag): `dry_run: true` previews the
-  plan with no device write and needs no confirmation, while the real apply
-  requires `confirm: true` and applies sections in a documented safe order
-  (management-affecting `network`/`mobile`/`firewall` last, as they can drop the
-  link mid-restore). Backups **never store plaintext secrets**
+  (it GETs each section via its `ConfigSection.endpoint`, strips any
+  `{success, data}` envelope, and writes an encrypted local backup).
+  `restore-state` rewrites live config and is **router-disruptive with a
+  dry-run exemption**: `dry_run: true` previews the plan with no device write
+  and needs no confirmation, while the real apply requires `confirm: true` and
+  PUTs each stored payload back to its catalogue endpoint in a documented safe
+  order (management-affecting `network`/`mobile`/`firewall` last, as they can
+  drop the link mid-restore). An optional `--backup-root` confines both
+  operations' paths to a directory. Backups **never store plaintext secrets**
   (see [§9](#9-security-considerations)). No factory reset / firmware flash is in
   scope — the reset before a restore is performed manually by the operator.
 - **Read-only, bounded diagnostics.** `system-log` is non-disruptive and never
