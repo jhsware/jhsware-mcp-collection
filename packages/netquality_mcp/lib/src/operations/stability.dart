@@ -61,6 +61,9 @@ class Monitor {
   late final Duration _startElapsed;
   final Completer<void> _done = Completer<void>();
 
+  /// Completed by [requestStop] to interrupt the inter-tick sleep immediately.
+  final Completer<void> _stopSignal = Completer<void>();
+
   SessionState _state = SessionState.running;
   bool _stop = false;
   int _ticks = 0;
@@ -97,8 +100,12 @@ class Monitor {
   /// Completes when the loop finishes.
   Future<void> get done => _done.future;
 
-  /// Requests the loop to stop after the current tick.
-  void requestStop() => _stop = true;
+  /// Requests the loop to stop promptly, interrupting the inter-tick sleep so
+  /// [run] returns without waiting out the remainder of the current interval.
+  void requestStop() {
+    _stop = true;
+    if (!_stopSignal.isCompleted) _stopSignal.complete();
+  }
 
   /// Runs the probe loop until the configured duration elapses or [requestStop]
   /// is called. Await [done] for completion.
@@ -107,7 +114,9 @@ class Monitor {
       await _tick(_ticks);
       _ticks++;
       if (_stop || _durationReached()) break;
-      await sleep(config.interval);
+      // Race the inter-tick sleep against a stop signal so a stop mid-sleep
+      // returns promptly instead of blocking up to `config.interval`.
+      await Future.any(<Future<void>>[sleep(config.interval), _stopSignal.future]);
     }
     _finish();
   }

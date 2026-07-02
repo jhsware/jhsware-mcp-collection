@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:mcp_core/mcp_core.dart';
@@ -246,5 +247,45 @@ void main() {
       (result.content.first as TextContent).text,
       contains('Too many active'),
     );
+  });
+
+  test('stability-stop interrupts the inter-tick sleep and returns promptly',
+      () async {
+    final clock = FakeClock();
+    final registry = MonitorRegistry();
+    // A sleep that never completes on its own: only requestStop() can unblock
+    // the loop, proving the stop is not gated on the interval.
+    final neverElapses = Completer<void>();
+    final router = buildNetQualityRouter(
+      config: _config,
+      clock: clock,
+      registry: registry,
+      sleep: (_) => neverElapses.future,
+      latencyProbe: _ScriptedLatency(const [Duration(milliseconds: 20)]),
+      dnsProbe: _ScriptedDns(const [true]),
+      throughputProbe: _NoThroughput(),
+    );
+    final start = _json(await router.dispatch(
+      {'operation': 'stability-start', 'interval': '1h', 'duration': '2h'},
+    ));
+    final id = start['session_id'] as String;
+
+    final stop = _json(
+      await router
+          .dispatch({'operation': 'stability-stop', 'session_id': id})
+          .timeout(const Duration(seconds: 5)),
+    );
+    expect(stop['operation'], 'stability-stop');
+    expect(stop['state'], 'finished');
+    // The injected sleep never completed — the stop signal unblocked the loop.
+    expect(neverElapses.isCompleted, isFalse);
+
+    // A second stop on the finished session still returns its report promptly.
+    final stopAgain = _json(
+      await router
+          .dispatch({'operation': 'stability-stop', 'session_id': id})
+          .timeout(const Duration(seconds: 5)),
+    );
+    expect(stopAgain['state'], 'finished');
   });
 }
