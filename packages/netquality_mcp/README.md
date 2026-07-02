@@ -75,7 +75,7 @@ All optional; absent values fall back to public defaults. Provide via flags or
 | `--download-url` | `NETQUALITY_DOWNLOAD_URL` | throughput download endpoint |
 | `--upload-url` | `NETQUALITY_UPLOAD_URL` | throughput upload endpoint |
 | `--doh` (repeatable) | `NETQUALITY_DOH` | DoH JSON resolver URL(s) |
-| `--latency-target` (repeatable) | `NETQUALITY_LATENCY_TARGETS` | `host:port` latency target(s) |
+| `--latency-target` (repeatable) | `NETQUALITY_LATENCY_TARGETS` | `host:port` latency target(s); IPv6 as `[::1]:443` or bare `2606:4700::1111` |
 | `--dns-domain` (repeatable) | `NETQUALITY_DNS_DOMAINS` | domain(s) to resolve in DNS tests |
 | `--insecure-tls` | `NETQUALITY_INSECURE_TLS` | accept self-signed TLS (self-hosted endpoints) |
 
