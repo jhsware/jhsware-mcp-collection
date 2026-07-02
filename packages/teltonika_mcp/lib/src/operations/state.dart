@@ -142,7 +142,10 @@ Future<CallToolResult> _saveState(
   final skipped = <String>[];
   for (final section in selected) {
     try {
-      sectionData[section.name] = await client.getConfig(section.name);
+      // Store only the config payload (strip any {success, data} envelope) and
+      // read from the catalogue endpoint, not a name-derived path.
+      sectionData[section.name] =
+          unwrapConfigPayload(await client.getConfig(section.endpoint));
     } on HttpFailure {
       skipped.add(section.name);
     }
@@ -312,8 +315,13 @@ Future<CallToolResult> _restoreState(
       var failures = 0;
       for (final section in ordered) {
         try {
+          // PUT the payload to the catalogue endpoint (single source of truth);
+          // fall back to the legacy name-derived path for uncatalogued sections.
+          final endpoint =
+              configSectionByName(section.name)?.endpoint ??
+                  '${section.name}/config';
           await client.putConfig(
-            section.name,
+            endpoint,
             section.data ?? const <String, dynamic>{},
           );
           results.add({

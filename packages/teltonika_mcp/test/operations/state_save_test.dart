@@ -178,4 +178,49 @@ void main() {
     expect(_text(result), startsWith('Error:'));
     expect(_text(result), contains('not configured'));
   });
+
+  test('stores only the config payload, unwrapping a response envelope', () async {
+    const enveloped = {
+      'success': true,
+      'data': {'PermitRootLogin': 'off', 'Port': '22'},
+    };
+    const bare = {'enabled': '1', 'server': 'pool.ntp.org'};
+    final fake = FakeHttpClient.handler((request) {
+      final path = request.url.path;
+      if (path == '/api/login') {
+        return FakeResponse.json(200, data: {
+          'data': {'token': 't', 'expires': 299},
+        });
+      }
+      switch (path) {
+        case '/api/v1/dropbear/config':
+          return FakeResponse.json(200, data: enveloped);
+        case '/api/v1/ntpclient/config':
+          return FakeResponse.json(200, data: bare);
+      }
+      return FakeResponse(404, body: 'no $path');
+    });
+    final cfg = ServerConfig(host: 'r', username: 'u', password: 'p');
+    final client = RutosRestClient(
+      config: cfg,
+      httpClient: JsonHttpClient(baseUrl: cfg.baseUrl, httpClient: fake),
+    );
+    final op = _saveOp(client: client);
+    final result = await op.handler({
+      'path': '${tmp.path}/b',
+      'sections': 'dropbear,ntpclient',
+    });
+    expect(_text(result), isNot(startsWith('Error:')), reason: _text(result));
+
+    // Enveloped section: only the inner payload is stored (no envelope wrapper).
+    final dropbear = File('${tmp.path}/b/dropbear.yaml').readAsStringSync();
+    expect(dropbear, contains('PermitRootLogin'));
+    expect(dropbear, contains('Port'));
+    expect(dropbear, isNot(contains('success')));
+    expect(dropbear, isNot(startsWith('data:')));
+
+    // Bare section: stored verbatim.
+    final ntp = File('${tmp.path}/b/ntpclient.yaml').readAsStringSync();
+    expect(ntp, contains('server: pool.ntp.org'));
+  });
 }

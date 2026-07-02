@@ -256,6 +256,67 @@ void main() {
     );
 
     test(
+      'restore PUTs the original config payload, not the response envelope',
+      () async {
+        final dir = '${backupDir.path}/e2e_payload';
+        Object? capturedPutBody;
+        const payload = [
+          {'password': 'plain-secret', 'hostname': 'router'},
+        ];
+        final fake = FakeHttpClient.handler((request) {
+          final path = request.url.path;
+          if (path == '/api/login') {
+            return FakeResponse.json(200, data: {
+              'data': {'token': 't', 'expires': 299},
+            });
+          }
+          if (path == '/api/v1/system/config') {
+            if (request.method == 'PUT') {
+              capturedPutBody = jsonDecode(request.body);
+              return FakeResponse.json(200, data: {'success': true});
+            }
+            // GET returns the payload wrapped in a {success, data} envelope.
+            return FakeResponse.json(
+              200,
+              data: {'success': true, 'data': payload},
+            );
+          }
+          return FakeResponse(404, body: 'unexpected ${request.method} $path');
+        });
+        final cfg = ServerConfig(host: 'r', username: 'u', password: 'p');
+        RutosRestClient makeClient() => RutosRestClient(
+          config: cfg,
+          httpClient: JsonHttpClient(baseUrl: cfg.baseUrl, httpClient: fake),
+        );
+
+        final save = await buildTeltonikaRouter(
+          client: makeClient(),
+          backupSecret: 'pw',
+        ).dispatch({
+          'operation': 'save-state',
+          'path': dir,
+          'sections': 'system',
+          'overwrite': true,
+        });
+        expect(_text(save), isNot(startsWith('Error:')), reason: _text(save));
+
+        final apply = await buildTeltonikaRouter(
+          client: makeClient(),
+          backupSecret: 'pw',
+        ).dispatch({
+          'operation': 'restore-state',
+          'path': dir,
+          'sections': 'system',
+          'confirm': true,
+        });
+        expect(_text(apply), contains('"applied": true'), reason: _text(apply));
+
+        // The round-tripped PUT body is the ORIGINAL payload, not the envelope.
+        expect(capturedPutBody, payload);
+      },
+    );
+
+    test(
       'save-state refuses a secret section without a backup secret',
       () async {
         final dir = '${backupDir.path}/e2e_refuse';
