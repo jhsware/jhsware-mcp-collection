@@ -604,7 +604,7 @@ List<Operation> stabilityOperations(
       description: 'Stop a monitor session and return its final verdict.',
       schema: {
         'session_id': JsonSchema.string(
-          description: 'The session to stop.',
+          description: 'The session returned by stability-start.',
         ),
       },
       handler: guarded((args) => _stop(registry, args)),
