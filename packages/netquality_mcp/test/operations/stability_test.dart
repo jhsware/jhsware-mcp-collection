@@ -64,6 +64,12 @@ class _NoThroughput implements ThroughputProbe {
   Future<ThroughputResult> upload(int bytes) async => download(bytes);
 }
 
+/// A latency probe that always throws, to exercise the guarded probe loop.
+class _ThrowingLatency implements LatencyProbe {
+  @override
+  Future<LatencyResult> probe(String target) async =>
+      throw StateError('probe exploded');
+}
 const _config = NetQualityConfig(
   latencyTargets: ['t:443'],
   dohResolvers: ['https://doh.test/dns-query'],
@@ -287,5 +293,118 @@ void main() {
           .timeout(const Duration(seconds: 5)),
     );
     expect(stopAgain['state'], 'finished');
+  });
+
+  test('elapsed and ticks freeze once the session finishes', () async {
+    final clock = FakeClock();
+    final registry = MonitorRegistry();
+    final router = _router(
+      clock: clock,
+      registry: registry,
+      latency: List<Duration?>.filled(4, const Duration(milliseconds: 20)),
+      dns: List<bool>.filled(4, true),
+    );
+    final start = _json(await router.dispatch(
+      {'operation': 'stability-start', 'interval': '15s', 'duration': '1m'},
+    ));
+    final id = start['session_id'] as String;
+    await registry.get(id)!.done;
+
+    final atFinish = _json(await router
+        .dispatch({'operation': 'stability-status', 'session_id': id}));
+    final elapsedAtFinish = atFinish['elapsed_seconds'];
+    final ticksAtFinish = atFinish['ticks'];
+
+    // Advance time well past finish; a finished session must not keep growing.
+    clock.advance(const Duration(minutes: 30));
+
+    final later = _json(await router
+        .dispatch({'operation': 'stability-status', 'session_id': id}));
+    expect(later['elapsed_seconds'], elapsedAtFinish);
+    expect(later['ticks'], ticksAtFinish);
+
+    final list = _json(await router.dispatch({'operation': 'stability-list'}));
+    final entry = (list['sessions'] as List)
+        .cast<Map>()
+        .firstWhere((s) => s['session_id'] == id);
+    expect(entry['elapsed_seconds'], elapsedAtFinish);
+
+    final stop = _json(await router
+        .dispatch({'operation': 'stability-stop', 'session_id': id}));
+    expect(stop['elapsed_seconds'], elapsedAtFinish);
+  });
+
+  test('a throwing probe is recorded as a probe-error and finishes cleanly',
+      () async {
+    final clock = FakeClock();
+    final registry = MonitorRegistry();
+    final router = buildNetQualityRouter(
+      config: _config,
+      clock: clock,
+      registry: registry,
+      sleep: (d) async => clock.advance(d),
+      latencyProbe: _ThrowingLatency(),
+      dnsProbe: _ScriptedDns(const [true, true, true]),
+      throughputProbe: _NoThroughput(),
+    );
+    final start = _json(await router.dispatch({
+      'operation': 'stability-start',
+      'interval': '15s',
+      'duration': '45s',
+      'probes': 'latency',
+    }));
+    final id = start['session_id'] as String;
+    // No unhandled async error escapes the unawaited run(); it finishes.
+    await registry.get(id)!.done.timeout(const Duration(seconds: 5));
+
+    final status = _json(await router
+        .dispatch({'operation': 'stability-status', 'session_id': id}));
+    expect(status['state'], 'finished');
+    expect(status['tick_errors'], greaterThan(0));
+    final incidents = (status['incidents'] as List).cast<Map>();
+    expect(incidents.any((i) => i['type'] == 'probe-error'), isTrue);
+  });
+
+  test('MonitorRegistry caps finished sessions and never evicts running ones',
+      () async {
+    final clock = FakeClock();
+    final registry = MonitorRegistry(maxFinished: 3);
+
+    Monitor build(String id) => Monitor(
+          id: id,
+          config: MonitorConfig(
+            interval: const Duration(seconds: 15),
+            duration: const Duration(seconds: 15),
+            probes: {'latency'},
+            includeThroughput: false,
+            throughputEvery: const Duration(minutes: 5),
+            target: 't',
+            resolver: 'r',
+            domain: 'd',
+          ),
+          probes: SpotProbes(
+            latency: _ScriptedLatency(const [Duration(milliseconds: 20)]),
+            dns: _ScriptedDns(const []),
+            throughput: _NoThroughput(),
+          ),
+          clock: clock,
+          sleep: (d) async => clock.advance(d),
+        );
+
+    // A running session registered first (never run → stays running).
+    final running = registry.register(build);
+
+    // Finish five more sessions.
+    for (var i = 0; i < 5; i++) {
+      final m = registry.register(build);
+      await m.run();
+    }
+
+    final ids = registry.sessions.map((m) => m.id).toList();
+    expect(ids, contains(running.id));
+    expect(registry.get(running.id)!.state, SessionState.running);
+    // Only the newest three finished sessions are retained (oldest evicted).
+    final finishedIds = ids.where((x) => x != running.id).toList();
+    expect(finishedIds, ['sess-4', 'sess-5', 'sess-6']);
   });
 }

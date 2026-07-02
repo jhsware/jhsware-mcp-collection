@@ -6,6 +6,7 @@
   "started_at": "2000-01-01T00:00:00.000",
   "elapsed_seconds": 120,
   "ticks": 8,
+  "tick_errors": 0,
   "latency": {
     "samples": 5,
     "loss_percent": 37.5,
