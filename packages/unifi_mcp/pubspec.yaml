@@ -10,6 +10,8 @@ environment:
   sdk: ^3.11.4
 
 dependencies:
+  mcp_core:
+    path: ../mcp_core
   mcp_dart: ^1.2.2
 
 dev_dependencies:
