@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:http/http.dart' as http;
 import 'package:mcp_core/mcp_core.dart';
 import 'package:mcp_core/testing.dart';
 import 'package:test/test.dart';
@@ -138,7 +139,7 @@ void main() {
   });
 
   group('JsonHttpClient timeout', () {
-    test('times out a slow request', () async {
+    test('maps a slow request timeout to ConnectionFailure', () async {
       final fake = FakeHttpClient.handler((_) async {
         await Future<void>.delayed(const Duration(milliseconds: 200));
         return FakeResponse.json(200, data: {'late': true});
@@ -151,7 +152,34 @@ void main() {
 
       await expectLater(
         client.getJson('/api/slow'),
-        throwsA(isA<TimeoutException>()),
+        throwsA(
+          isA<ConnectionFailure>().having(
+            (e) => e.message,
+            'message',
+            contains('timed out'),
+          ),
+        ),
+      );
+    });
+
+    test('times out when the response body stream never completes', () async {
+      // Headers arrive immediately, but the body stream never emits or
+      // closes. The single timeout window must still fire.
+      final client = JsonHttpClient(
+        baseUrl: 'https://device.local',
+        timeout: const Duration(milliseconds: 100),
+        httpClient: _StalledBodyClient(),
+      );
+
+      await expectLater(
+        client.getJson('/api/stalled-body'),
+        throwsA(
+          isA<ConnectionFailure>().having(
+            (e) => e.message,
+            'message',
+            contains('timed out'),
+          ),
+        ),
       );
     });
   });
@@ -169,4 +197,21 @@ void main() {
       insecure.close();
     });
   });
+}
+
+/// A client whose response headers arrive but whose body stream never emits or
+/// closes, so `http.Response.fromStream` would hang without a timeout.
+class _StalledBodyClient extends http.BaseClient {
+  final _controller = StreamController<List<int>>();
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    return http.StreamedResponse(_controller.stream, 200);
+  }
+
+  @override
+  void close() {
+    _controller.close();
+    super.close();
+  }
 }
