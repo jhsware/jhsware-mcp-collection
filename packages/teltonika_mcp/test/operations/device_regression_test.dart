@@ -24,24 +24,37 @@ RutosRestClient _seededClient() {
   final fake = FakeHttpClient.handler((request) {
     final path = request.url.path;
     if (path == '/api/login') {
-      return FakeResponse.json(200, data: {
-        'data': {'token': 't', 'expires': 299},
-      });
+      return FakeResponse.json(
+        200,
+        data: {
+          'data': {'token': 't', 'expires': 299},
+        },
+      );
     }
     if (path == '/api/v1/system/device/status') {
-      return FakeResponse.json(200, data: {
-        'data': [device],
-      });
+      return FakeResponse.json(
+        200,
+        data: {
+          'data': [device],
+        },
+      );
     }
-    if (path == '/api/v1/system/fota/device/status') {
-      return FakeResponse.json(200, data: {
-        'data': [firmware],
-      });
+    if (path == '/api/v1/firmware/device/status') {
+      return FakeResponse.json(
+        200,
+        data: {
+          'data': [firmware],
+        },
+      );
     }
-    if (path == '/api/v1/diagnostics/ping' && request.method == 'POST') {
-      return FakeResponse.json(200, data: {
-        'data': [ping],
-      });
+    if (path == '/api/v1/diagnostics/actions/ping' &&
+        request.method == 'POST') {
+      return FakeResponse.json(
+        200,
+        data: {
+          'data': [ping],
+        },
+      );
     }
     return FakeResponse(404, body: 'unexpected $path');
   });
@@ -54,8 +67,9 @@ RutosRestClient _seededClient() {
 
 void main() {
   test('device-status matches the golden output', () async {
-    final result = await buildTeltonikaRouter(client: _seededClient())
-        .dispatch({'operation': 'device-status'});
+    final result = await buildTeltonikaRouter(
+      client: _seededClient(),
+    ).dispatch({'operation': 'device-status'});
     expect(
       jsonDecode(_text(result)),
       _fixture('test/golden/device_status.json'),
@@ -63,8 +77,9 @@ void main() {
   });
 
   test('firmware-status matches the golden output', () async {
-    final result = await buildTeltonikaRouter(client: _seededClient())
-        .dispatch({'operation': 'firmware-status'});
+    final result = await buildTeltonikaRouter(
+      client: _seededClient(),
+    ).dispatch({'operation': 'firmware-status'});
     expect(
       jsonDecode(_text(result)),
       _fixture('test/golden/firmware_status.json'),
@@ -72,8 +87,9 @@ void main() {
   });
 
   test('ping matches the golden output', () async {
-    final result = await buildTeltonikaRouter(client: _seededClient())
-        .dispatch({'operation': 'ping'});
+    final result = await buildTeltonikaRouter(
+      client: _seededClient(),
+    ).dispatch({'operation': 'ping'});
     expect(jsonDecode(_text(result)), _fixture('test/golden/ping.json'));
   });
 }

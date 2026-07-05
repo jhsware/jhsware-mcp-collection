@@ -2,7 +2,8 @@ import 'parsing.dart';
 
 /// Uplink / failover (mwan) status.
 ///
-/// TODO(verify): confirm `/internet/status` or mwan field names (design §5.4).
+/// Sourced from the confirmed `GET /failover/status`. Field names are parsed
+/// tolerantly across firmwares.
 class FailoverStatus {
   /// Creates a [FailoverStatus].
   FailoverStatus({this.state, this.uptimeSeconds, this.defaultRoute});
@@ -27,8 +28,8 @@ class FailoverStatus {
 
   /// A normalized map for tool output.
   Map<String, dynamic> toJson() => {
-        'state': state,
-        'uptime_seconds': uptimeSeconds,
-        'default_route': defaultRoute,
-      };
+    'state': state,
+    'uptime_seconds': uptimeSeconds,
+    'default_route': defaultRoute,
+  };
 }

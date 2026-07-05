@@ -23,19 +23,28 @@ RutosRestClient _seededClient() {
   final fake = FakeHttpClient.handler((request) {
     final path = request.url.path;
     if (path == '/api/login') {
-      return FakeResponse.json(200, data: {
-        'data': {'token': 't', 'expires': 299},
-      });
+      return FakeResponse.json(
+        200,
+        data: {
+          'data': {'token': 't', 'expires': 299},
+        },
+      );
     }
-    if (path == '/api/v1/mobile/usage') {
-      return FakeResponse.json(200, data: {
-        'data': [usage],
-      });
+    if (path == '/api/v1/data_usage/day/status') {
+      return FakeResponse.json(
+        200,
+        data: {
+          'data': [usage],
+        },
+      );
     }
-    if (path == '/api/v1/internet/status') {
-      return FakeResponse.json(200, data: {
-        'data': [failover],
-      });
+    if (path == '/api/v1/failover/status') {
+      return FakeResponse.json(
+        200,
+        data: {
+          'data': [failover],
+        },
+      );
     }
     return FakeResponse(404, body: 'unexpected $path');
   });
@@ -48,14 +57,16 @@ RutosRestClient _seededClient() {
 
 void main() {
   test('data-usage matches the golden output', () async {
-    final result = await buildTeltonikaRouter(client: _seededClient())
-        .dispatch({'operation': 'data-usage'});
+    final result = await buildTeltonikaRouter(
+      client: _seededClient(),
+    ).dispatch({'operation': 'data-usage'});
     expect(jsonDecode(_text(result)), _fixture('test/golden/data_usage.json'));
   });
 
   test('failover-status matches the golden output', () async {
-    final result = await buildTeltonikaRouter(client: _seededClient())
-        .dispatch({'operation': 'failover-status'});
+    final result = await buildTeltonikaRouter(
+      client: _seededClient(),
+    ).dispatch({'operation': 'failover-status'});
     expect(
       jsonDecode(_text(result)),
       _fixture('test/golden/failover_status.json'),
@@ -63,8 +74,9 @@ void main() {
   });
 
   test('reboot without confirm returns the confirm-required error', () async {
-    final result = await buildTeltonikaRouter(client: _seededClient())
-        .dispatch({'operation': 'reboot'});
+    final result = await buildTeltonikaRouter(
+      client: _seededClient(),
+    ).dispatch({'operation': 'reboot'});
     expect(_text(result), contains('disrupts the live system'));
   });
 }

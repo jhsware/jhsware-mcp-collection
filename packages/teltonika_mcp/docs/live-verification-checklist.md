@@ -48,20 +48,24 @@ overridden per device without a rebuild: `--log-path` / `TELTONIKA_LOG_PATH`
 
 ## Phase 1 — read-only endpoints (safe to call freely)
 
-| # | Operation(s) | Path (GET) | Response → parsed by | Verify | On mismatch |
+> **Paths confirmed (2026-07) against the official TCR100 API reference
+> (firmware 7.14.3 / API v1.6.3) at developers.teltonika-networks.com.** The
+> remaining `(verify)` notes below are about response *field names/units*, not
+> the endpoint paths.
+
 |---|---|---|---|---|---|
 | 1 | `signal-status`, `signal-sample`, `serving-cell` | `modems/status` | first modem object (tolerant `{data:[…]}` / keyed / bare) → `ModemStatus` (`rsrp`/`rsrq`/`sinr`/`rssi`/`band`/`cellid`/`conntype`/`operator`) | Call and confirm a modem object comes back with signal fields | Path: `firstModem`/getJson calls in `signal.dart`. Fields: candidate keys in `model/modem_status.dart` |
 | 2 | `antenna-status` | `modems/status` | per-antenna RSRP fields → `AntennaStatus` (`rsrp0`/`rsrp1`, fallback whole-modem RSRP) | Confirm per-antenna keys exist | `model/antenna_status.dart` candidate keys |
 | 3 | `modem-status` | `modems/status` | `ModemDetailStatus` (temperature, IMEI, IMSI, ICCID, uptime) | Confirm detail keys | `model/modem_detail_status.dart` |
-| 4 | `band-status`, band/operator reads | `modems/config` | `ModemConfig` (allowed/selected bands, operator selection) | Confirm band/operator field names | `model/modem_config.dart`; path in `band.dart` |
-| 5 | `connection-mode-status`, `set-connection-mode` (read) | `interfaces/config` (mobile) | `InterfaceConfig` (mode + passthrough MAC) | Confirm mode/mac fields | `model/interface_config.dart`; path in `connection.dart` |
-| 6 | `wifi-status` | `wireless/status` (candidate `wireless/devices/status`) | `WirelessStatus` (radios, SSID, enabled) | Confirm status path + fields | `model/wireless.dart`; path in `connection.dart` |
-| 7 | `data-usage` | `mobile/usage` | `DataUsage` (`tx`/`rx`/`period`, units bytes vs MB) | Confirm endpoint **and units** | `model/data_usage.dart` |
-| 8 | `failover-status` | `internet/status` (candidate mwan status) | `FailoverStatus` (`status`/`uptime`/`interface`) | Confirm state/uptime/route fields | `model/failover_status.dart`; path in `data.dart` |
-| 9 | `uplink-status` | `interfaces/status` (candidate `internet/status`) | `UplinkStatus` (2026-07 triage: the response lists ALL interfaces; a WAN-aware selector now picks the uplink — first-entry parsing had reported the `guest` bridge) | Confirm path + fields, and that the selector picks the mobile WAN | `selectUplinkInterface` in `status.dart`; `model/uplink_status.dart` |
-| 10 | `device-status` | `system/device/status` | `DeviceStatus` (memory/CPU — **units** TODO; 2026-07 triage: grouped sub-objects are merged flat via `flattenDeviceStatus`, memory derived from `{total, free}`, CPU from a loadavg list) | Confirm memory/CPU units (percent vs fraction vs bytes) and the real field names | `flattenDeviceStatus` in `device.dart`; `model/device_status.dart` |
-| 11 | `firmware-status` | `system/fota/device/status` | `FirmwareStatus` | Confirm FOTA fields | `model/firmware_status.dart` |
-| 12 | `system-log` | `events_log/config/system` (default per Web API fundamentals; 2026-07 triage: the earlier guess `system/logs` → HTTP 403. Override without rebuild: `--log-path` / `TELTONIKA_LOG_PATH`) | `LogPage`/`LogEntry` (severity/message/timestamp; PRI reduced mod 8) | Confirm the real log path + entry shape (array vs newline string) | `RutosRestClient.defaultSystemLogPath`; `model/log_entry.dart` |
+| 4 | `band-status` | `sim_cards/config` (selection) + `modems/status` (active band) | `ModemConfig` + `ModemStatus` | **Path confirmed** (was `modems/config` → HTTP 501, does not exist). Confirm the band/operator field names within the SIM config | `model/modem_config.dart`; path in `band.dart` |
+| 5 | `connection-mode-status`, `set-connection-mode` (read) | `interfaces/config` (mobile) | `InterfaceConfig` (mode + passthrough MAC) | **Path confirmed.** Confirm mode/mac fields | `model/interface_config.dart`; path in `connection.dart` |
+| 6 | `wifi-status` | `wireless/status` (candidate `wireless/devices/status`) | `WirelessStatus` (radios, SSID, enabled) | Confirm status path + fields (TCR100 has no WiFi radio — may 404) | `model/wireless.dart`; path in `connection.dart` |
+| 7 | `data-usage` | `data_usage/{interval}/status` | `DataUsage` (`tx`/`rx`/`period`, units bytes vs MB) | **Path confirmed.** Confirm units and the valid `interval` values (day/week/month) | `model/data_usage.dart`; path in `data.dart` |
+| 8 | `failover-status` | `failover/status` | `FailoverStatus` (`status`/`uptime`/`interface`) | **Path confirmed** (was `internet/status`). Confirm state/uptime/route fields | `model/failover_status.dart`; path in `data.dart` |
+| 9 | `uplink-status` | `interfaces/status` | `UplinkStatus` (2026-07 triage: the response lists ALL interfaces; a WAN-aware selector now picks the uplink — first-entry parsing had reported the `guest` bridge) | **Path confirmed.** Confirm the selector picks the mobile WAN and the field names | `selectUplinkInterface` in `status.dart`; `model/uplink_status.dart` |
+| 10 | `device-status` | `system/device/status` (identity) + `system/device/usage/status` (memory/CPU/uptime) | `DeviceStatus` | **Paths confirmed** (usage is a SEPARATE endpoint — the cause of the null memory/CPU/uptime). Confirm memory/CPU units and field names | `flattenDeviceStatus` in `device.dart`; `model/device_status.dart` |
+| 11 | `firmware-status` | `firmware/device/status` + `firmware/device/updates/status` | `FirmwareStatus` | **Paths confirmed** (was `system/fota/device/status`). Confirm field names | `model/firmware_status.dart`; path in `device.dart` |
+| 12 | `system-log` | `events_log/config/system` | `LogPage`/`LogEntry` (severity/message/timestamp; PRI reduced mod 8) | **Path confirmed** (was `system/logs` → HTTP 403). Confirm entry shape (array vs newline string). Override without rebuild: `--log-path` / `TELTONIKA_LOG_PATH` | `RutosRestClient.defaultSystemLogPath`; `model/log_entry.dart` |
 | 13 | `save-state` GETs (all sections) | `<section>/config` for each `ConfigSection.endpoint` (system, ntpclient, dhcp, dropbear, openvpn, ping_reboot, firewall, wireless, network, mobile, simcard) | raw UCI payload, envelope stripped by `unwrapConfigPayload` | For each section, GET and confirm a config payload returns (a 404 is tolerated and the section is skipped) | `backup/config_sections.dart` endpoints; unwrap in `rest_client.dart` |
 
 Phase-1 note: `save-state` itself is read-only. Running `save-state` against the
@@ -74,7 +78,7 @@ live device is the fastest way to exercise every `<section>/config` GET at once
 
 | # | Operation | Path (PUT) | Request body | Verify safely | On mismatch |
 |---|---|---|---|---|---|
-| 14 | `set-data-limit` | `mobile/data-limit` | `{enabled, limit_mb, warning_percent}` | Set a high limit, read it back via `data-usage`/config, then restore the prior value (or `limit_mb:0` to disable) | Path/body in `data.dart` `_setDataLimit` |
+| 14 | `set-data-limit` | `data_limit/config` | `{enabled, limit_mb, warning_percent}` | **Path confirmed** (was `mobile/data-limit`). Set a high limit, read it back via `data-usage`/config, then restore the prior value (or `limit_mb:0` to disable). Confirm body field names | Path/body in `data.dart` `_setDataLimit` |
 | 15 | `set-ping-reboot` | `ping_reboot/config` | `{enabled, host?}` | Set a benign host (e.g. 8.8.8.8), read back, then `enabled:false` to disable | Path/body in `data.dart` `_setPingReboot` |
 
 ---
@@ -87,9 +91,9 @@ out-of-band path to the router.
 
 | # | Operation | Path | Request body | Risk & verify | On mismatch |
 |---|---|---|---|---|---|
-| 16 | `set-band` | PUT `modems/config` | band selection | Re-selecting bands can drop the LTE link. Verify by reading `band-status` back; keep the modem's default bands to roll back | `band.dart` `_setBand` |
-| 17 | `set-operator` | PUT `modems/config` | operator selection | **Drops the connection** while re-registering. Roll back to automatic operator selection | `band.dart` |
-| 18 | `scan-operators` | `modems/network/operators` | (scan) | A network scan **suspends data** for its duration | `band.dart` `_scanOperators` |
+| 16 | `set-band` | PUT `sim_cards/config` | band selection | **Path confirmed** (was `modems/config`, which does not exist → HTTP 501). Re-selecting bands can drop the LTE link. Verify by reading `band-status` back; confirm the per-SIM band field names | `band.dart` `_setBand` |
+| 17 | `set-operator` | PUT `sim_cards/config` | operator selection | **Path confirmed** (was `modems/config`). **Drops the connection** while re-registering. Confirm the per-SIM operator field names; roll back to automatic | `band.dart` |
+| 18 | `scan-operators` | GET `modems/scan/status` (results); trigger via POST `modems/{id}/actions/scan_network` | (scan) | **Read path confirmed** (was `modems/network/operators`). A fresh scan **suspends data** and needs a modem id | `band.dart` `_scanOperators` |
 | 19 | `set-connection-mode` | PUT `interfaces/config/mobile` | `{mode, mac?}` | Switching passthrough/bridge/NAT reshapes the LAN; downstream clients may lose their lease | `connection.dart` `_setConnectionMode` |
 | 20 | `set-wifi` | PUT `wireless/config` | radio/enabled/ssid/password | Disabling a radio or changing SSID/password **disconnects WiFi clients** (including, possibly, your own session) | `connection.dart` `_setWifi` |
 | 21 | `restore-state` | PUT `<section>/config` per section, in `restoreRank` order | decrypted section payloads | Applies whole-config sections in a safe order (system→…→mobile/simcard last); a bad payload can lock you out. Verify first with `dry_run:true`, then apply a single low-rank section (e.g. `sections: system`) before a full restore | `state.dart` `_restoreState`; endpoints in `config_sections.dart` |

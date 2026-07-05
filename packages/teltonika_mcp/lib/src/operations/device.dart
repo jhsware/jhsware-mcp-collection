@@ -37,21 +37,49 @@ Future<CallToolResult> _deviceStatus(
   RutosRestClient client,
   Map<String, dynamic> args,
 ) async {
-  // GET /system/device/status (confirmed endpoint, design §5.5).
-  final device = DeviceStatus.fromJson(
-      flattenDeviceStatus(await client.getJson('system/device/status')));
-  return jsonResult(device.toJson());
+  // Confirmed against the TCR100 API reference (7.14.3 / v1.6.3):
+  //   GET /system/device/status        → static identity (model/serial/fw)
+  //   GET /system/device/usage/status  → dynamic status (memory, cpu, uptime)
+  // The dynamic resource usage lives on a SEPARATE endpoint, which is why
+  // memory/cpu/uptime came back null when only /system/device/status was read.
+  final identity = flattenDeviceStatus(
+    await client.getJson('system/device/status'),
+  );
+  var merged = <String, dynamic>{...identity};
+  try {
+    final usage = flattenDeviceStatus(
+      await client.getJson('system/device/usage/status'),
+    );
+    merged = <String, dynamic>{...identity, ...usage};
+  } on HttpFailure {
+    // Older firmwares may not expose the usage endpoint; identity is still
+    // useful, so fall through with what we have.
+  }
+  return jsonResult(DeviceStatus.fromJson(merged).toJson());
 }
 
 Future<CallToolResult> _firmwareStatus(
   RutosRestClient client,
   Map<String, dynamic> args,
 ) async {
-  // TODO(verify): /system/fota/device/status.
-  final firmware = FirmwareStatus.fromJson(
-      firstModem(await client.getJson('system/fota/device/status')) ??
-          const <String, dynamic>{});
-  return jsonResult(firmware.toJson());
+  // Confirmed against the TCR100 API reference (7.14.3 / v1.6.3):
+  //   GET /firmware/device/status         → current firmware information
+  //   GET /firmware/device/updates/status → available-update information (FOTA)
+  // (was the wrong guess /system/fota/device/status).
+  final current =
+      firstModem(await client.getJson('firmware/device/status')) ??
+      const <String, dynamic>{};
+  var merged = <String, dynamic>{...current};
+  try {
+    final updates = firstModem(
+      await client.getJson('firmware/device/updates/status'),
+    );
+    if (updates != null) merged = <String, dynamic>{...current, ...updates};
+  } on HttpFailure {
+    // Update-check endpoint may be unavailable (e.g. FOTA disabled); the
+    // installed version alone is still worth returning.
+  }
+  return jsonResult(FirmwareStatus.fromJson(merged).toJson());
 }
 
 Future<CallToolResult> _ping(
@@ -60,14 +88,16 @@ Future<CallToolResult> _ping(
 ) async {
   final host = (args['host'] as String?)?.trim();
   final target = (host == null || host.isEmpty) ? '8.8.8.8' : host;
-  // TODO(verify): router-side diagnostics ping endpoint + response shape
-  // (403 on a live TCR100 — see RutosRestClient.defaultPingPath; override
-  // with --ping-path / TELTONIKA_PING_PATH).
-  final response =
-      await client.postJson(client.pingPath, body: {'host': target});
+  // Confirmed: POST /diagnostics/actions/ping (see RutosRestClient.pingPath;
+  // override with --ping-path / TELTONIKA_PING_PATH).
+  final response = await client.postJson(
+    client.pingPath,
+    body: {'host': target},
+  );
   final raw = firstModem(response) ?? response;
   final loss = pickNum(raw, ['packet_loss', 'loss']);
-  final reachable = pickBool(raw, ['reachable', 'success', 'online']) ??
+  final reachable =
+      pickBool(raw, ['reachable', 'success', 'online']) ??
       (loss != null && loss == 0);
   final rtt = pickNum(raw, ['rtt', 'time', 'avg', 'avg_rtt']);
   return jsonResult({
@@ -76,6 +106,51 @@ Future<CallToolResult> _ping(
     'rtt_ms': rtt,
     'packet_loss': loss,
   });
+}
+
+Future<CallToolResult> _traceroute(
+  RutosRestClient client,
+  Map<String, dynamic> args,
+) async {
+  final host = (args['host'] as String?)?.trim();
+  if (host == null || host.isEmpty) {
+    return actionableError(
+      'The "host" parameter is required for traceroute.',
+      suggestion: 'Provide a host or IP to trace a route to (e.g. 8.8.8.8).',
+    );
+  }
+  // Confirmed: POST /diagnostics/actions/traceroute.
+  final response = await client.postJson(
+    'diagnostics/actions/traceroute',
+    body: {'host': host},
+  );
+  final raw = firstModem(response) ?? response;
+  // Return the hop list tolerantly under whichever key the firmware uses.
+  final hops = raw['hops'] ?? raw['result'] ?? raw['output'] ?? raw['data'];
+  return jsonResult({'host': host, 'hops': hops});
+}
+
+Future<CallToolResult> _nslookup(
+  RutosRestClient client,
+  Map<String, dynamic> args,
+) async {
+  final host = (args['host'] as String?)?.trim();
+  if (host == null || host.isEmpty) {
+    return actionableError(
+      'The "host" parameter is required for nslookup.',
+      suggestion: 'Provide a hostname to resolve (e.g. example.com).',
+    );
+  }
+  // Confirmed: POST /diagnostics/actions/nslookup.
+  final response = await client.postJson(
+    'diagnostics/actions/nslookup',
+    body: {'host': host},
+  );
+  final raw = firstModem(response) ?? response;
+  final addresses =
+      raw['addresses'] ?? raw['result'] ?? raw['output'] ?? raw['data'];
+  final server = pickString(raw, ['server', 'dns_server', 'nameserver']);
+  return jsonResult({'host': host, 'server': server, 'addresses': addresses});
 }
 
 /// The device & diagnostics operation group (design §5.5).
@@ -94,14 +169,23 @@ List<Operation> deviceOperations(RutosRestClient? client) {
     Operation(
       name: 'ping',
       description: 'Ping a host from the router.',
-      schema: {
-        'host': JsonSchema.string(
-          description:
-              'Ping target host/IP (for set-ping-reboot / ping). '
-              'Default: 8.8.8.8.',
-        ),
-      },
+      schema: {'host': JsonSchema.string(description: hostParamDescription)},
       handler: withClient(client, _ping),
+    ),
+    Operation(
+      name: 'traceroute',
+      description:
+          'Trace the network route from the router to a host (read-only '
+          'diagnostic).',
+      schema: {'host': JsonSchema.string(description: hostParamDescription)},
+      handler: withClient(client, _traceroute),
+    ),
+    Operation(
+      name: 'nslookup',
+      description:
+          'Resolve a hostname via the router\'s DNS (read-only diagnostic).',
+      schema: {'host': JsonSchema.string(description: hostParamDescription)},
+      handler: withClient(client, _nslookup),
     ),
   ];
 }

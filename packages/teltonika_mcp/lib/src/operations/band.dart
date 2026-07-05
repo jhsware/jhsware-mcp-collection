@@ -3,6 +3,7 @@ import 'package:mcp_dart/mcp_dart.dart';
 
 import '../model/modem_config.dart';
 import '../model/modem_status.dart';
+import '../model/parsing.dart';
 import '../rutos/rest_client.dart';
 import 'handler_support.dart';
 import 'signal.dart' show firstModem;
@@ -11,17 +12,19 @@ Future<CallToolResult> _bandStatus(
   RutosRestClient client,
   Map<String, dynamic> args,
 ) async {
-  // TODO(verify): /modems/{id}/config + /modems/{id}/status.
-  // Live TCR100: GET modems/config returned HTTP 501 (route not implemented
-  // on that firmware). Degrade to the modem status alone instead of failing
-  // the whole operation — the active band is still a useful read-back.
+  // The active band is read from the confirmed GET /modems/status. Band lock /
+  // operator SELECTION is part of the per-SIM configuration on RutOS, exposed
+  // at the confirmed GET /sim_cards/config (the earlier guess /modems/config
+  // does not exist on the TCR100 and returned HTTP 501).
+  // TODO(verify): the exact band/operator field names within sim_cards/config.
   Map<String, dynamic>? configJson;
   String? note;
   try {
-    configJson = firstModem(await client.getJson('modems/config'));
+    configJson = firstModem(await client.getJson('sim_cards/config'));
   } on HttpFailure catch (failure) {
     if (failure.statusCode == 501 || failure.statusCode == 404) {
-      note = 'modems/config is not implemented on this firmware '
+      note =
+          'sim_cards/config is unavailable on this firmware '
           '(HTTP ${failure.statusCode}); band selection/lock is unavailable.';
     } else {
       rethrow;
@@ -29,8 +32,9 @@ Future<CallToolResult> _bandStatus(
   }
   final config = ModemConfig.fromJson(configJson ?? const <String, dynamic>{});
   final status = ModemStatus.fromJson(
-      firstModem(await client.getJson('modems/status')) ??
-          const <String, dynamic>{});
+    firstModem(await client.getJson('modems/status')) ??
+        const <String, dynamic>{},
+  );
   return jsonResult({
     'band_selection': config.bandSelection,
     'locked_bands': config.lockedBands,
@@ -69,7 +73,8 @@ Future<CallToolResult> _setBand(
   if (input == null || input.isEmpty) {
     return actionableError(
       'The "bands" parameter is required for set-band.',
-      suggestion: 'Provide a list like "B3,B7,B20", or "auto" to clear the '
+      suggestion:
+          'Provide a list like "B3,B7,B20", or "auto" to clear the '
           'lock.',
     );
   }
@@ -85,7 +90,10 @@ Future<CallToolResult> _setBand(
   final body = bands == null
       ? <String, dynamic>{'band_selection': 'auto'}
       : <String, dynamic>{'band_selection': 'manual', 'bands': bands};
-  await client.putJson('modems/config', body: body); // TODO(verify)
+  // Band lock is per-SIM config on RutOS: PUT /sim_cards/config (the earlier
+  // guess /modems/config does not exist). TODO(verify): request-body field
+  // names for band selection on this firmware.
+  await client.putJson('sim_cards/config', body: body);
   // Read back so the result reflects the device's actual new state (§8).
   return _bandStatus(client, args);
 }
@@ -94,9 +102,18 @@ Future<CallToolResult> _scanOperators(
   RutosRestClient client,
   Map<String, dynamic> args,
 ) async {
-  // TODO(verify): /modems/{id}/network/operators — drops the connection.
-  final response = await client.getJson('modems/network/operators');
-  final raw = response['data'] ?? response['operators'] ?? response['results'];
+  // Confirmed against the TCR100 API reference (7.14.3 / v1.6.3):
+  //   GET /modems/scan/status → last operator-scan values for all modems.
+  // (The earlier guess /modems/network/operators does not exist.) Triggering a
+  // fresh scan is POST /modems/{id}/actions/scan_network, which needs a modem
+  // id and briefly drops the connection; this read returns the latest results.
+  final response = await client.getJson('modems/scan/status');
+  var raw = response['data'] ?? response['operators'] ?? response['results'];
+  // The multi-modem shape may nest the operator list under the first modem.
+  if (raw is Map) {
+    final modem = firstModem(response);
+    raw = modem?['operators'] ?? modem?['scanlist'] ?? modem?['results'] ?? raw;
+  }
   final operators = <Map<String, dynamic>>[];
   if (raw is List) {
     for (final item in raw) {
@@ -125,14 +142,43 @@ Future<CallToolResult> _setOperator(
   }
   final body = code.toLowerCase() == 'auto'
       ? <String, dynamic>{'operator_selection': 'auto'}
-      : <String, dynamic>{'operator_selection': 'manual', 'operator_code': code};
-  await client.putJson('modems/config', body: body); // TODO(verify)
+      : <String, dynamic>{
+          'operator_selection': 'manual',
+          'operator_code': code,
+        };
+  // Operator selection is per-SIM config: PUT /sim_cards/config (the earlier
+  // guess /modems/config does not exist). TODO(verify): request-body field
+  // names for operator selection on this firmware.
+  await client.putJson('sim_cards/config', body: body);
   final config = ModemConfig.fromJson(
-      firstModem(await client.getJson('modems/config')) ??
-          const <String, dynamic>{});
+    firstModem(await client.getJson('sim_cards/config')) ??
+        const <String, dynamic>{},
+  );
   return jsonResult({
     'operator_selection': config.operatorSelection,
     'operator_code': config.operatorCode,
+  });
+}
+
+Future<CallToolResult> _simStatus(
+  RutosRestClient client,
+  Map<String, dynamic> args,
+) async {
+  // Confirmed against the TCR100 API reference (7.14.3 / v1.6.3):
+  //   GET /sim_cards/status → per-SIM state.
+  final sim =
+      firstModem(await client.getJson('sim_cards/status')) ??
+      const <String, dynamic>{};
+  // Redact the ICCID in line with the identifier-redaction used by
+  // modem-status.
+  final hasIccid = pickString(sim, ['iccid', 'sim_id']) != null;
+  return jsonResult({
+    'state': pickString(sim, ['state', 'status', 'sim_state']),
+    'active': pickBool(sim, ['active', 'selected', 'in_use', 'primary']),
+    'slot': pickString(sim, ['slot', 'sim', 'position', 'sim_slot']),
+    'operator': pickString(sim, ['operator', 'network', 'operator_name']),
+    'pin_state': pickString(sim, ['pin_state', 'pin_status']),
+    'iccid': hasIccid ? '***' : null,
   });
 }
 
@@ -145,6 +191,13 @@ List<Operation> bandOperations(RutosRestClient? client) {
       name: 'band-status',
       description: 'Show the active LTE bands and any current band lock.',
       handler: withClient(client, _bandStatus),
+    ),
+    Operation(
+      name: 'sim-status',
+      description:
+          'Show SIM card state (slot, active SIM, operator, PIN state). '
+          'The ICCID is redacted.',
+      handler: withClient(client, _simStatus),
     ),
     Operation(
       name: 'set-band',

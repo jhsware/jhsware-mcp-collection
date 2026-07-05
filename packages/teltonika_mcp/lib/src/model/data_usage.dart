@@ -1,9 +1,9 @@
 import 'parsing.dart';
 
-/// Mobile data usage for the current period.
+/// Mobile data usage for a reporting interval.
 ///
-/// TODO(verify): confirm data-usage field names and units (bytes vs MB) on the
-/// mobile data-usage endpoint (design doc §5.4).
+/// Sourced from the confirmed `GET /data_usage/{interval}/status`.
+/// TODO(verify): confirm field names and units (bytes vs MB) on this firmware.
 class DataUsage {
   /// Creates a [DataUsage].
   DataUsage({this.sentBytes, this.receivedBytes, this.period, this.sim});
@@ -37,10 +37,10 @@ class DataUsage {
 
   /// A normalized map for tool output.
   Map<String, dynamic> toJson() => {
-        'sent_bytes': sentBytes,
-        'received_bytes': receivedBytes,
-        'total_bytes': totalBytes,
-        'period': period,
-        'sim': sim,
-      };
+    'sent_bytes': sentBytes,
+    'received_bytes': receivedBytes,
+    'total_bytes': totalBytes,
+    'period': period,
+    'sim': sim,
+  };
 }

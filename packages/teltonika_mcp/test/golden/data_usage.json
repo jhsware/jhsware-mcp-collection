@@ -1,4 +1,5 @@
 {
+  "interval": "day",
   "sent_bytes": 1048576,
   "received_bytes": 5242880,
   "total_bytes": 6291456,

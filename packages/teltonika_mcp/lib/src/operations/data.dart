@@ -7,15 +7,28 @@ import '../rutos/rest_client.dart';
 import 'handler_support.dart';
 import 'signal.dart' show firstModem;
 
+/// Data-usage reporting intervals accepted by `data_usage/{interval}/status`.
+const Set<String> _dataUsageIntervals = {'day', 'week', 'month'};
+
 Future<CallToolResult> _dataUsage(
   RutosRestClient client,
   Map<String, dynamic> args,
 ) async {
-  // TODO(verify): mobile data-usage endpoint + units.
+  final interval = (args['interval'] as String?)?.trim().toLowerCase() ?? 'day';
+  if (!_dataUsageIntervals.contains(interval)) {
+    return actionableError(
+      'Invalid interval "$interval" for data-usage.',
+      suggestion: 'Use one of: ${_dataUsageIntervals.join(", ")}.',
+    );
+  }
+  // Confirmed against the TCR100 API reference (7.14.3 / v1.6.3):
+  //   GET /data_usage/{interval}/status  (was the wrong guess mobile/usage).
+  // TODO(verify): confirm the response field names/units for this firmware.
   final usage = DataUsage.fromJson(
-      firstModem(await client.getJson('mobile/usage')) ??
-          const <String, dynamic>{});
-  return jsonResult(usage.toJson());
+    firstModem(await client.getJson('data_usage/$interval/status')) ??
+        const <String, dynamic>{},
+  );
+  return jsonResult({'interval': interval, ...usage.toJson()});
 }
 
 Future<CallToolResult> _setDataLimit(
@@ -48,7 +61,10 @@ Future<CallToolResult> _setDataLimit(
     'limit_mb': limit,
     'warning_percent': warning,
   };
-  await client.putJson('mobile/data-limit', body: body); // TODO(verify)
+  // Confirmed path: PUT /data_limit/config (was the wrong guess
+  // mobile/data-limit). TODO(verify): request-body field names for this
+  // firmware.
+  await client.putJson('data_limit/config', body: body);
   return jsonResult({
     'enabled': enabled,
     'limit_mb': limit,
@@ -60,10 +76,12 @@ Future<CallToolResult> _failoverStatus(
   RutosRestClient client,
   Map<String, dynamic> args,
 ) async {
-  // TODO(verify): /internet/status or mwan status.
+  // Confirmed against the TCR100 API reference (7.14.3 / v1.6.3):
+  //   GET /failover/status  (was the wrong guess internet/status).
   final status = FailoverStatus.fromJson(
-      firstModem(await client.getJson('internet/status')) ??
-          const <String, dynamic>{});
+    firstModem(await client.getJson('failover/status')) ??
+        const <String, dynamic>{},
+  );
   return jsonResult(status.toJson());
 }
 
@@ -81,17 +99,14 @@ Future<CallToolResult> _setPingReboot(
     if (enabled) 'host': target,
   };
   await client.putJson('ping_reboot/config', body: body); // TODO(verify)
-  return jsonResult({
-    'enabled': enabled,
-    if (enabled) 'host': target,
-  });
+  return jsonResult({'enabled': enabled, if (enabled) 'host': target});
 }
 
 Future<CallToolResult> _reboot(
   RutosRestClient client,
   Map<String, dynamic> args,
 ) async {
-  // TODO(verify): POST /system/actions/reboot.
+  // Confirmed against the TCR100 API reference: POST /system/actions/reboot.
   await client.postJson('system/actions/reboot');
   return textResult(
     'Reboot requested. The router will drop all connectivity and should '
@@ -106,7 +121,14 @@ List<Operation> dataFailoverOperations(RutosRestClient? client) {
   return <Operation>[
     Operation(
       name: 'data-usage',
-      description: 'Show mobile data usage for the current period.',
+      description: 'Show mobile data usage for a reporting interval.',
+      schema: {
+        'interval': JsonSchema.string(
+          description:
+              'Reporting interval for data-usage: "day", "week" or "month". '
+              'Default: day.',
+        ),
+      },
       handler: withClient(client, _dataUsage),
     ),
     Operation(
@@ -135,11 +157,7 @@ List<Operation> dataFailoverOperations(RutosRestClient? client) {
       name: 'set-ping-reboot',
       description: 'Configure the ping-reboot watchdog.',
       schema: {
-        'host': JsonSchema.string(
-          description:
-              'Ping target host/IP (for set-ping-reboot / ping). '
-              'Default: 8.8.8.8.',
-        ),
+        'host': JsonSchema.string(description: hostParamDescription),
         'enabled': JsonSchema.boolean(
           description:
               'Enable (true) or disable (false) the target (for set-wifi / '

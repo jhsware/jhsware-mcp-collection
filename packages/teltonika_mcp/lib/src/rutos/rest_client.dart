@@ -22,14 +22,15 @@ class RutosRestClient {
     JsonHttpClient? httpClient,
     String? logPath,
     String? pingPath,
-  })  : systemLogPath = logPath ?? defaultSystemLogPath,
-        pingPath = pingPath ?? defaultPingPath,
-        _http = httpClient ??
-            JsonHttpClient(
-              baseUrl: config.baseUrl,
-              timeout: const Duration(seconds: 30),
-              insecureTls: config.insecureTls,
-            ) {
+  }) : systemLogPath = logPath ?? defaultSystemLogPath,
+       pingPath = pingPath ?? defaultPingPath,
+       _http =
+           httpClient ??
+           JsonHttpClient(
+             baseUrl: config.baseUrl,
+             timeout: const Duration(seconds: 30),
+             insecureTls: config.insecureTls,
+           ) {
     _session = TokenSession(_login, refreshWindow: const Duration(seconds: 30));
   }
 
@@ -42,22 +43,18 @@ class RutosRestClient {
   /// The pinned API version segment (e.g. `v1`).
   String get apiVersion => config.apiVersion ?? 'v1';
 
-  /// Default system-log endpoint, per the Web API fundamentals doc
-  /// (`GET /api/events_log/config/system?limit=N`). The earlier guess
-  /// `system/logs` returned HTTP 403 on a live TCR100 (2026-07 triage).
-  ///
-  /// TODO(verify): confirm against the TCR100 reference for the installed
-  /// firmware; correct per-device with `--log-path` / `TELTONIKA_LOG_PATH`
-  /// without rebuilding.
+  /// Default system-log endpoint. Confirmed against the TCR100 API reference
+  /// (7.14.3 / v1.6.3): `GET /api/<version>/events_log/config/{event_type}`,
+  /// with `system` as the event type. The earlier guess `system/logs`
+  /// returned HTTP 403 on the live device (2026-07 triage). Still overridable
+  /// per-device with `--log-path` / `TELTONIKA_LOG_PATH`.
   static const String defaultSystemLogPath = 'events_log/config/system';
 
-  /// Default router-side ping endpoint.
-  ///
-  /// TODO(verify): returned HTTP 403 on a live TCR100 (2026-07 triage) —
-  /// either the path moved in current RutOS or the API account lacks the
-  /// endpoint group. Correct per-device with `--ping-path` /
-  /// `TELTONIKA_PING_PATH` without rebuilding.
-  static const String defaultPingPath = 'diagnostics/ping';
+  /// Default router-side ping endpoint. Confirmed against the TCR100 API
+  /// reference (7.14.3 / v1.6.3): `POST /api/<version>/diagnostics/actions/ping`.
+  /// The earlier guess `diagnostics/ping` (no `/actions/`) returned HTTP 403 on
+  /// the live device. Still overridable with `--ping-path` / `TELTONIKA_PING_PATH`.
+  static const String defaultPingPath = 'diagnostics/actions/ping';
 
   /// System-log endpoint used by the `system-log` operation (relative to
   /// `/api/<version>`); payloads are parsed tolerantly by `LogEntry`/`LogPage`.
@@ -76,10 +73,13 @@ class RutosRestClient {
   Future<AuthResult> _login() async {
     final Map<String, dynamic> response;
     try {
-      response = await _http.postJson('/api/login', body: <String, String>{
-        'username': config.username,
-        'password': config.password,
-      });
+      response = await _http.postJson(
+        '/api/login',
+        body: <String, String>{
+          'username': config.username,
+          'password': config.password,
+        },
+      );
     } on HttpFailure catch (failure) {
       throw AuthFailure(
         'Login failed (HTTP ${failure.statusCode}). Check the username and '
@@ -129,8 +129,10 @@ class RutosRestClient {
     final query = <String>[];
     params.forEach((key, value) {
       if (value != null && value.isNotEmpty) {
-        query.add('${Uri.encodeQueryComponent(key)}='
-            '${Uri.encodeQueryComponent(value)}');
+        query.add(
+          '${Uri.encodeQueryComponent(key)}='
+          '${Uri.encodeQueryComponent(value)}',
+        );
       }
     });
     final fullPath = query.isEmpty ? path : '$path?${query.join('&')}';
@@ -139,15 +141,13 @@ class RutosRestClient {
 
   /// `POST`s to a functional endpoint under `/api/<version>`.
   Future<Map<String, dynamic>> postJson(String path, {Object? body}) => _authed(
-        (headers) =>
-            _http.postJson(_apiPath(path), body: body, headers: headers),
-      );
+    (headers) => _http.postJson(_apiPath(path), body: body, headers: headers),
+  );
 
   /// `PUT`s to a functional endpoint under `/api/<version>`.
   Future<Map<String, dynamic>> putJson(String path, {Object? body}) => _authed(
-        (headers) =>
-            _http.putJson(_apiPath(path), body: body, headers: headers),
-      );
+    (headers) => _http.putJson(_apiPath(path), body: body, headers: headers),
+  );
 
   /// `GET`s the full UCI configuration at a section's REST [endpoint].
   ///

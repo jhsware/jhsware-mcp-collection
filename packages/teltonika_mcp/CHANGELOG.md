@@ -2,6 +2,43 @@
 
 ## [0.2.0] - Unreleased
 
+### Fixed / Added (2026-07 — verified against the TCR100 API reference 7.14.3 / v1.6.3)
+Every remaining `(verify)` REST path was checked against the official
+developers.teltonika-networks.com reference for the TCR100 and corrected:
+- **`ping`**: `diagnostics/ping` → confirmed `diagnostics/actions/ping` (the
+  missing `/actions/` segment caused the HTTP 403).
+- **`firmware-status`**: `system/fota/device/status` → confirmed
+  `firmware/device/status`, now merged with `firmware/device/updates/status`
+  for update availability.
+- **`device-status`**: resource usage (memory/CPU/uptime) is a *separate*
+  endpoint — now reads both `system/device/status` (identity) and
+  `system/device/usage/status` (dynamic), which is why those fields were null.
+- **`failover-status`**: `internet/status` → confirmed `failover/status`.
+- **`data-usage`**: `mobile/usage` → confirmed `data_usage/{interval}/status`
+  (new `interval` arg: day/week/month).
+- **`set-data-limit`**: `mobile/data-limit` → confirmed `data_limit/config`.
+- **`band-status` / `set-band` / `set-operator`**: the guessed `modems/config`
+  does not exist (HTTP 501); band/operator selection is per-SIM config at the
+  confirmed `sim_cards/config`. The active band is still read from
+  `modems/status`.
+- **`scan-operators`**: `modems/network/operators` → confirmed
+  `modems/scan/status` (last operator-scan results).
+- Confirmed already-correct: `modems/status`, `interfaces/status`,
+  `interfaces/config`, `system/actions/reboot`, `events_log/config/system`.
+
+### Added — new operations (from the TCR100 reference)
+- **`traceroute`** — `POST diagnostics/actions/traceroute` (read-only route
+  trace).
+- **`nslookup`** — `POST diagnostics/actions/nslookup` (read-only DNS lookup).
+- **`sim-status`** — `GET sim_cards/status` (SIM slot/state/operator/PIN;
+  the ICCID is redacted).
+
+### Fixed (2026-07 live TCR100 triage)
+- **`uplink-status` picked the wrong interface.** The `interfaces/status`
+  response lists every network interface and was reduced with `firstModem`
+  (first entry wins), so the operation reported the `guest` bridge (down, no
+  WAN IP) while the mobile uplink was up. A WAN-aware selector now scores
+  candidates (wan/mob names, area/zone, up state, WAN IP/gateway present) and
 ### Fixed (2026-07 live TCR100 triage)
 - **`uplink-status` picked the wrong interface.** The `interfaces/status`
   response lists every network interface and was reduced with `firstModem`

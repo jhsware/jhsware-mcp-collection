@@ -24,21 +24,30 @@ RutosRestClient _seededClient() {
   final fake = FakeHttpClient.handler((request) {
     final path = request.url.path;
     if (path == '/api/login') {
-      return FakeResponse.json(200, data: {
-        'data': {'token': 't', 'expires': 299},
-      });
+      return FakeResponse.json(
+        200,
+        data: {
+          'data': {'token': 't', 'expires': 299},
+        },
+      );
     }
-    if (path == '/api/v1/modems/config') {
-      return FakeResponse.json(200, data: {
-        'data': [config],
-      });
+    if (path == '/api/v1/sim_cards/config') {
+      return FakeResponse.json(
+        200,
+        data: {
+          'data': [config],
+        },
+      );
     }
     if (path == '/api/v1/modems/status') {
-      return FakeResponse.json(200, data: {
-        'data': [status],
-      });
+      return FakeResponse.json(
+        200,
+        data: {
+          'data': [status],
+        },
+      );
     }
-    if (path == '/api/v1/modems/network/operators') {
+    if (path == '/api/v1/modems/scan/status') {
       return FakeResponse.json(200, data: {'data': operators});
     }
     return FakeResponse(404, body: 'unexpected $path');
@@ -52,20 +61,23 @@ RutosRestClient _seededClient() {
 
 void main() {
   test('band-status matches the golden output', () async {
-    final result = await buildTeltonikaRouter(client: _seededClient())
-        .dispatch({'operation': 'band-status'});
+    final result = await buildTeltonikaRouter(
+      client: _seededClient(),
+    ).dispatch({'operation': 'band-status'});
     expect(jsonDecode(_text(result)), _fixture('test/golden/band_status.json'));
   });
 
   test('scan-operators matches the golden output', () async {
-    final result = await buildTeltonikaRouter(client: _seededClient())
-        .dispatch({'operation': 'scan-operators', 'confirm': true});
+    final result = await buildTeltonikaRouter(
+      client: _seededClient(),
+    ).dispatch({'operation': 'scan-operators', 'confirm': true});
     expect(jsonDecode(_text(result)), _fixture('test/golden/operators.json'));
   });
 
   test('set-band without confirm returns the confirm-required error', () async {
-    final result = await buildTeltonikaRouter(client: _seededClient())
-        .dispatch({'operation': 'set-band', 'bands': 'B3'});
+    final result = await buildTeltonikaRouter(
+      client: _seededClient(),
+    ).dispatch({'operation': 'set-band', 'bands': 'B3'});
     expect(_text(result), contains('disrupts the live system'));
   });
 }

@@ -2,7 +2,9 @@ import 'parsing.dart';
 
 /// Firmware / FOTA status.
 ///
-/// TODO(verify): confirm `/system/fota/device/status` field names (design §5.5).
+/// Sourced from the confirmed `GET /firmware/device/status` (installed) and
+/// `GET /firmware/device/updates/status` (available). Field names are parsed
+/// tolerantly across firmwares.
 class FirmwareStatus {
   /// Creates a [FirmwareStatus].
   FirmwareStatus({this.installed, this.available, this.updateAvailable});
@@ -15,7 +17,8 @@ class FirmwareStatus {
     final installed = pickString(json, ['version', 'installed', 'current']);
     final available = pickString(json, ['available', 'latest', 'new_version']);
     final explicit = pickBool(json, ['update_available', 'upgrade_available']);
-    final updateAvailable = explicit ??
+    final updateAvailable =
+        explicit ??
         (available != null && available.isNotEmpty && available != installed);
     return FirmwareStatus(
       installed: installed,
@@ -35,8 +38,8 @@ class FirmwareStatus {
 
   /// A normalized map for tool output.
   Map<String, dynamic> toJson() => {
-        'installed': installed,
-        'available': available,
-        'update_available': updateAvailable,
-      };
+    'installed': installed,
+    'available': available,
+    'update_available': updateAvailable,
+  };
 }

@@ -54,10 +54,12 @@ RutosRestClient _server() {
     switch (path) {
       case '/api/v1/modems/status':
         return list(modemStatus);
-      case '/api/v1/modems/config':
-        return request.method == 'PUT' ? ok : list(modemConfig);
-      case '/api/v1/modems/network/operators':
+      case '/api/v1/modems/scan/status':
         return FakeResponse.json(200, data: {'data': operators});
+      case '/api/v1/sim_cards/config':
+        return request.method == 'PUT' ? ok : list(modemConfig);
+      case '/api/v1/sim_cards/status':
+        return list(modemStatus);
       case '/api/v1/interfaces/config':
         return list(interfaceConfig);
       case '/api/v1/interfaces/config/mobile':
@@ -79,11 +81,11 @@ RutosRestClient _server() {
                   ],
                 },
               );
-      case '/api/v1/mobile/usage':
+      case '/api/v1/data_usage/day/status':
         return list(dataUsage);
-      case '/api/v1/mobile/data-limit':
-        return ok;
-      case '/api/v1/internet/status':
+      case '/api/v1/data_limit/config':
+        return request.method == 'PUT' ? ok : list(dataUsage);
+      case '/api/v1/failover/status':
         return list(failover);
       case '/api/v1/ping_reboot/config':
         return ok;
@@ -91,10 +93,32 @@ RutosRestClient _server() {
         return ok;
       case '/api/v1/system/device/status':
         return list(device);
-      case '/api/v1/system/fota/device/status':
+      case '/api/v1/system/device/usage/status':
+        return list(device);
+      case '/api/v1/firmware/device/status':
         return list(firmware);
-      case '/api/v1/diagnostics/ping':
+      case '/api/v1/firmware/device/updates/status':
+        return list(firmware);
+      case '/api/v1/diagnostics/actions/ping':
         return list(ping);
+      case '/api/v1/diagnostics/actions/traceroute':
+        return FakeResponse.json(
+          200,
+          data: {
+            'data': [
+              {'hops': <dynamic>[]},
+            ],
+          },
+        );
+      case '/api/v1/diagnostics/actions/nslookup':
+        return FakeResponse.json(
+          200,
+          data: {
+            'data': [
+              {'addresses': <dynamic>[]},
+            ],
+          },
+        );
       case '/api/v1/events_log/config/system':
         return FakeResponse.json(200, data: systemLog);
       case '/api/v1/interfaces/status':
@@ -122,6 +146,7 @@ const Map<String, Map<String, dynamic>> _baseHappyPath = {
   'signal-sample': {'samples': 1, 'interval_ms': 0},
   'serving-cell': {},
   'band-status': {},
+  'sim-status': {},
   'set-band': {'bands': 'B3', 'confirm': true},
   'scan-operators': {'confirm': true},
   'set-operator': {'operator_code': '24001', 'confirm': true},
@@ -141,6 +166,8 @@ const Map<String, Map<String, dynamic>> _baseHappyPath = {
   'device-status': {},
   'firmware-status': {},
   'ping': {},
+  'traceroute': {'host': '8.8.8.8'},
+  'nslookup': {'host': 'example.com'},
   'system-log': {},
   'modem-status': {},
   'antenna-status': {},
@@ -201,14 +228,12 @@ void main() {
   group('confirm-gating', () {
     for (final operation in disruptiveOperations) {
       test('$operation without confirm is gated', () async {
-        final args = <String, dynamic>{
-          'operation': operation,
-          ...?happyPath[operation],
-        }
-          ..remove('confirm')
-          // dry-run-exempt ops (restore-state) still gate a real (non-dry-run)
-          // apply, so drop dry_run to exercise the gate.
-          ..remove('dry_run');
+        final args =
+            <String, dynamic>{'operation': operation, ...?happyPath[operation]}
+              ..remove('confirm')
+              // dry-run-exempt ops (restore-state) still gate a real (non-dry-run)
+              // apply, so drop dry_run to exercise the gate.
+              ..remove('dry_run');
         final result = await _dispatch(args);
         expect(_text(result), contains('disrupts the live system'));
       });
@@ -270,9 +295,12 @@ void main() {
         final fake = FakeHttpClient.handler((request) {
           final path = request.url.path;
           if (path == '/api/login') {
-            return FakeResponse.json(200, data: {
-              'data': {'token': 't', 'expires': 299},
-            });
+            return FakeResponse.json(
+              200,
+              data: {
+                'data': {'token': 't', 'expires': 299},
+              },
+            );
           }
           if (path == '/api/v1/system/config') {
             if (request.method == 'PUT') {
@@ -293,26 +321,28 @@ void main() {
           httpClient: JsonHttpClient(baseUrl: cfg.baseUrl, httpClient: fake),
         );
 
-        final save = await buildTeltonikaRouter(
-          client: makeClient(),
-          backupSecret: 'pw',
-        ).dispatch({
-          'operation': 'save-state',
-          'path': dir,
-          'sections': 'system',
-          'overwrite': true,
-        });
+        final save =
+            await buildTeltonikaRouter(
+              client: makeClient(),
+              backupSecret: 'pw',
+            ).dispatch({
+              'operation': 'save-state',
+              'path': dir,
+              'sections': 'system',
+              'overwrite': true,
+            });
         expect(_text(save), isNot(startsWith('Error:')), reason: _text(save));
 
-        final apply = await buildTeltonikaRouter(
-          client: makeClient(),
-          backupSecret: 'pw',
-        ).dispatch({
-          'operation': 'restore-state',
-          'path': dir,
-          'sections': 'system',
-          'confirm': true,
-        });
+        final apply =
+            await buildTeltonikaRouter(
+              client: makeClient(),
+              backupSecret: 'pw',
+            ).dispatch({
+              'operation': 'restore-state',
+              'path': dir,
+              'sections': 'system',
+              'confirm': true,
+            });
         expect(_text(apply), contains('"applied": true'), reason: _text(apply));
 
         // The round-tripped PUT body is the ORIGINAL payload, not the envelope.
@@ -398,8 +428,10 @@ void main() {
     test('set-wifi requires a radio', () async {
       // set-wifi is confirm-gated; pass confirm so the handler reaches its
       // own required-argument validation.
-      final result =
-          await _dispatch({'operation': 'set-wifi', 'confirm': true});
+      final result = await _dispatch({
+        'operation': 'set-wifi',
+        'confirm': true,
+      });
       expect(_text(result), contains('required'));
     });
 
@@ -416,8 +448,10 @@ void main() {
     test('restore-state requires a path', () async {
       // dry_run:true is exempt from the confirm gate, so it reaches the
       // handler's required-path validation.
-      final result =
-          await _dispatch({'operation': 'restore-state', 'dry_run': true});
+      final result = await _dispatch({
+        'operation': 'restore-state',
+        'dry_run': true,
+      });
       expect(_text(result), contains('path'));
     });
 
