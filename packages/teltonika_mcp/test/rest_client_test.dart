@@ -19,43 +19,54 @@ RutosRestClient _client(ServerConfig config, FakeHttpClient fake) =>
     );
 
 void main() {
-  test('logs in then attaches the bearer token to versioned requests',
-      () async {
-    var loginCount = 0;
-    final fake = FakeHttpClient.handler((request) {
-      if (request.url.path == '/api/login') {
-        loginCount++;
-        expect(request.body, contains('"username":"u"'));
-        return FakeResponse.json(200, data: {
-          'success': true,
-          'data': {'token': 'tok-1', 'expires': 299},
-        });
-      }
-      expect(request.authorization, 'Bearer tok-1');
-      expect(request.url.path, '/api/v1/system/device/status');
-      return FakeResponse.json(200, data: {
+  test(
+    'logs in then attaches the bearer token to versioned requests',
+    () async {
+      var loginCount = 0;
+      final fake = FakeHttpClient.handler((request) {
+        if (request.url.path == '/api/login') {
+          loginCount++;
+          expect(request.body, contains('"username":"u"'));
+          return FakeResponse.json(
+            200,
+            data: {
+              'success': true,
+              'data': {'token': 'tok-1', 'expires': 299},
+            },
+          );
+        }
+        expect(request.authorization, 'Bearer tok-1');
+        expect(request.url.path, '/api/v1/system/device/status');
+        return FakeResponse.json(
+          200,
+          data: {
+            'data': {'model': 'TCR100'},
+          },
+        );
+      });
+
+      final client = _client(_config(), fake);
+      final result = await client.getJson('system/device/status');
+
+      expect(result, {
         'data': {'model': 'TCR100'},
       });
-    });
-
-    final client = _client(_config(), fake);
-    final result = await client.getJson('system/device/status');
-
-    expect(result, {
-      'data': {'model': 'TCR100'},
-    });
-    expect(loginCount, 1);
-    expect(client.isAuthenticated, isTrue);
-  });
+      expect(loginCount, 1);
+      expect(client.isAuthenticated, isTrue);
+    },
+  );
 
   test('caches the token across multiple calls', () async {
     var loginCount = 0;
     final fake = FakeHttpClient.handler((request) {
       if (request.url.path == '/api/login') {
         loginCount++;
-        return FakeResponse.json(200, data: {
-          'data': {'token': 'tok-1', 'expires': 299},
-        });
+        return FakeResponse.json(
+          200,
+          data: {
+            'data': {'token': 'tok-1', 'expires': 299},
+          },
+        );
       }
       return FakeResponse.json(200, data: {'ok': true});
     });
@@ -72,9 +83,12 @@ void main() {
     final fake = FakeHttpClient.handler((request) {
       if (request.url.path == '/api/login') {
         loginCount++;
-        return FakeResponse.json(200, data: {
-          'data': {'token': 'tok-$loginCount', 'expires': 299},
-        });
+        return FakeResponse.json(
+          200,
+          data: {
+            'data': {'token': 'tok-$loginCount', 'expires': 299},
+          },
+        );
       }
       return request.authorization == 'Bearer tok-2'
           ? FakeResponse.json(200, data: {'ok': true})
@@ -89,8 +103,9 @@ void main() {
   });
 
   test('maps an HTTP error on login to an actionable AuthFailure', () async {
-    final fake =
-        FakeHttpClient.handler((_) => FakeResponse(403, body: 'forbidden'));
+    final fake = FakeHttpClient.handler(
+      (_) => FakeResponse(403, body: 'forbidden'),
+    );
     final client = _client(_config(), fake);
 
     await expectLater(client.getJson('x'), throwsA(isA<AuthFailure>()));
@@ -99,9 +114,12 @@ void main() {
   test('uses the configured api-version in the request path', () async {
     final fake = FakeHttpClient.handler((request) {
       if (request.url.path == '/api/login') {
-        return FakeResponse.json(200, data: {
-          'data': {'token': 't', 'expires': 299},
-        });
+        return FakeResponse.json(
+          200,
+          data: {
+            'data': {'token': 't', 'expires': 299},
+          },
+        );
       }
       expect(request.url.path, '/api/v2/x');
       return FakeResponse.json(200, data: {'ok': true});
@@ -124,9 +142,12 @@ void main() {
     final seen = <String>[];
     final fake = FakeHttpClient.handler((request) {
       if (request.url.path == '/api/login') {
-        return FakeResponse.json(200, data: {
-          'data': {'token': 't', 'expires': 299},
-        });
+        return FakeResponse.json(
+          200,
+          data: {
+            'data': {'token': 't', 'expires': 299},
+          },
+        );
       }
       seen.add(request.url.path);
       return FakeResponse.json(200, data: {'data': <String, dynamic>{}});
@@ -142,11 +163,17 @@ void main() {
 
   test('unwrapConfigPayload strips a {success,data} envelope', () {
     expect(
-      unwrapConfigPayload({'success': true, 'data': {'a': 1}}),
+      unwrapConfigPayload({
+        'success': true,
+        'data': {'a': 1},
+      }),
       {'a': 1},
     );
     expect(
-      unwrapConfigPayload({'success': true, 'data': [1, 2]}),
+      unwrapConfigPayload({
+        'success': true,
+        'data': [1, 2],
+      }),
       [1, 2],
     );
     // A bare payload (no map/list data) is returned unchanged.

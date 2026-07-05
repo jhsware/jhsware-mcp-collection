@@ -31,19 +31,40 @@ class ModemDetailStatus {
   /// Parses a single modem object.
   factory ModemDetailStatus.fromJson(Map<String, dynamic> json) {
     return ModemDetailStatus(
-      simState: pickString(json, ['sim_state', 'simstate', 'sim', 'sim_status']),
-      registration: pickString(
-          json, ['registration', 'reg', 'regstate', 'netstate', 'net_state']),
-      connectionState:
-          pickString(json, ['connstate', 'connection_state', 'state']),
-      networkType:
-          pickString(json, ['conntype', 'network_type', 'nettype', 'service']),
+      simState: pickString(json, [
+        'sim_state',
+        'simstate',
+        'sim',
+        'sim_status',
+      ]),
+      registration: pickString(json, [
+        'registration',
+        'reg',
+        'regstate',
+        'netstate',
+        'net_state',
+      ]),
+      connectionState: pickString(json, [
+        'connstate',
+        'connection_state',
+        'state',
+      ]),
+      networkType: pickString(json, [
+        'conntype',
+        'network_type',
+        'nettype',
+        'service',
+      ]),
       operatorName: pickString(json, ['operator', 'opname', 'network']),
       operatorState: pickString(json, ['opstate', 'operator_state', 'reg']),
       apn: pickString(json, ['apn', 'access_point', 'apn_name']),
       wanIp: pickString(json, ['wan_ip', 'ipaddr', 'ip', 'ipv4', 'address']),
-      dataSessionUptimeSeconds: pickInt(
-          json, ['session_uptime', 'conn_uptime', 'uptime', 'data_uptime']),
+      dataSessionUptimeSeconds: pickInt(json, [
+        'session_uptime',
+        'conn_uptime',
+        'uptime',
+        'data_uptime',
+      ]),
       imei: pickString(json, ['imei', 'IMEI']),
       iccid: pickString(json, ['iccid', 'ICCID', 'sim_iccid']),
       imsi: pickString(json, ['imsi', 'IMSI']),
@@ -88,21 +109,21 @@ class ModemDetailStatus {
 
   /// A normalized map for tool output; identifiers are redacted.
   Map<String, dynamic> toJson() => {
-        'sim_state': simState,
-        'registration': registration,
-        'connection_state': connectionState,
-        'network': {
-          'type': networkType,
-          'operator': operatorName,
-          'operator_state': operatorState,
-          'apn': apn,
-        },
-        'wan_ip': wanIp,
-        'data_session_uptime_seconds': dataSessionUptimeSeconds,
-        'identifiers': {
-          'imei': redact(imei),
-          'iccid': redact(iccid),
-          'imsi': redact(imsi),
-        },
-      };
+    'sim_state': simState,
+    'registration': registration,
+    'connection_state': connectionState,
+    'network': {
+      'type': networkType,
+      'operator': operatorName,
+      'operator_state': operatorState,
+      'apn': apn,
+    },
+    'wan_ip': wanIp,
+    'data_session_uptime_seconds': dataSessionUptimeSeconds,
+    'identifiers': {
+      'imei': redact(imei),
+      'iccid': redact(iccid),
+      'imsi': redact(imsi),
+    },
+  };
 }

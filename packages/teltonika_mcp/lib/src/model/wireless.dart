@@ -41,12 +41,12 @@ class WirelessRadio {
 
   /// A normalized map for tool output.
   Map<String, dynamic> toJson() => {
-        'band': band,
-        'ssid': ssid,
-        'enabled': enabled,
-        'channel': channel,
-        'clients': clients,
-      };
+    'band': band,
+    'ssid': ssid,
+    'enabled': enabled,
+    'channel': channel,
+    'clients': clients,
+  };
 }
 
 /// WiFi status across all radios.
@@ -56,16 +56,17 @@ class WirelessStatus {
 
   /// Parses a list of radio objects.
   factory WirelessStatus.fromList(List<dynamic> items) => WirelessStatus(
-        radios: items
-            .whereType<Map<String, dynamic>>()
-            .map(WirelessRadio.fromJson)
-            .toList(),
-      );
+    radios: items
+        .whereType<Map<String, dynamic>>()
+        .map(WirelessRadio.fromJson)
+        .toList(),
+  );
 
   /// The radios.
   final List<WirelessRadio> radios;
 
   /// A normalized map for tool output.
-  Map<String, dynamic> toJson() =>
-      {'radios': radios.map((radio) => radio.toJson()).toList()};
+  Map<String, dynamic> toJson() => {
+    'radios': radios.map((radio) => radio.toJson()).toList(),
+  };
 }

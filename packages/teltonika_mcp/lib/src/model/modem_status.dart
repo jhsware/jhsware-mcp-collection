@@ -29,12 +29,19 @@ class ModemStatus {
       rsrq: pickNum(json, ['rsrq', 'RSRQ']),
       sinr: pickNum(json, ['sinr', 'SINR', 'snr']),
       rssi: pickNum(json, ['rssi', 'RSSI', 'signal']),
-      networkType:
-          pickString(json, ['conntype', 'network_type', 'nettype', 'service']),
+      networkType: pickString(json, [
+        'conntype',
+        'network_type',
+        'nettype',
+        'service',
+      ]),
       operatorName: pickString(json, ['operator', 'opname', 'network']),
       operatorState: pickString(json, ['opstate', 'operator_state', 'reg']),
-      connectionState:
-          pickString(json, ['connstate', 'connection_state', 'state']),
+      connectionState: pickString(json, [
+        'connstate',
+        'connection_state',
+        'state',
+      ]),
       band: pickString(json, ['band', 'lte_band', 'current_band']),
       cellId: pickString(json, ['cellid', 'cell_id', 'cell']),
     );
@@ -87,27 +94,26 @@ class ModemStatus {
 
   /// A normalized map for tool output (signal metrics carry value/unit/rating).
   Map<String, dynamic> toJson() => {
-        if (modemId != null) 'modem_id': modemId,
-        'signal': {
-          'rsrp': _metric(rsrp, rsrpRating, 'dBm'),
-          'rsrq': _metric(rsrq, rsrqRating, 'dB'),
-          'sinr': _metric(sinr, sinrRating, 'dB'),
-          'rssi': _metric(rssi, rssiRating, 'dBm'),
-        },
-        'network': {
-          'type': networkType,
-          'operator': operatorName,
-          'operator_state': operatorState,
-          'connection_state': connectionState,
-          'band': band,
-          'cell_id': cellId,
-        },
-      };
+    if (modemId != null) 'modem_id': modemId,
+    'signal': {
+      'rsrp': _metric(rsrp, rsrpRating, 'dBm'),
+      'rsrq': _metric(rsrq, rsrqRating, 'dB'),
+      'sinr': _metric(sinr, sinrRating, 'dB'),
+      'rssi': _metric(rssi, rssiRating, 'dBm'),
+    },
+    'network': {
+      'type': networkType,
+      'operator': operatorName,
+      'operator_state': operatorState,
+      'connection_state': connectionState,
+      'band': band,
+      'cell_id': cellId,
+    },
+  };
 
   static Map<String, dynamic> _metric(
     num? value,
     SignalRating rating,
     String unit,
-  ) =>
-      {'value': value, 'unit': unit, 'rating': rating.name};
+  ) => {'value': value, 'unit': unit, 'rating': rating.name};
 }

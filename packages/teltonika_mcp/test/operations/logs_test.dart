@@ -23,14 +23,20 @@ Map<String, dynamic> _json(CallToolResult result) =>
 }) {
   final fake = FakeHttpClient.handler((request) {
     if (request.url.path == '/api/login') {
-      return FakeResponse.json(200, data: {
-        'data': {'token': 't', 'expires': 299},
-      });
+      return FakeResponse.json(
+        200,
+        data: {
+          'data': {'token': 't', 'expires': 299},
+        },
+      );
     }
     return logs(request);
   });
-  final config =
-      ServerConfig(host: 'router.local', username: 'u', password: 'p');
+  final config = ServerConfig(
+    host: 'router.local',
+    username: 'u',
+    password: 'p',
+  );
   final client = RutosRestClient(
     config: config,
     httpClient: JsonHttpClient(baseUrl: config.baseUrl, httpClient: fake),
@@ -42,8 +48,7 @@ Map<String, dynamic> _json(CallToolResult result) =>
 Future<CallToolResult> _dispatch(
   RutosRestClient client,
   Map<String, dynamic> args,
-) =>
-    buildTeltonikaRouter(client: client).dispatch(args);
+) => buildTeltonikaRouter(client: client).dispatch(args);
 
 FakeResponse _logResponse(List<Map<String, dynamic>> entries) =>
     FakeResponse.json(200, data: {'data': entries});
@@ -54,20 +59,22 @@ RecordedRequest _logRequest(FakeHttpClient fake) =>
 void main() {
   group('system-log operation', () {
     test('normalizes entries and returns page metadata', () async {
-      final (client, _) = _mockClient((_) => _logResponse([
-            {
-              'timestamp': '2026-06-29T12:00:00Z',
-              'severity': 6,
-              'source': 'kernel',
-              'message': 'wan link up',
-            },
-            {
-              'timestamp': '2026-06-29T12:01:00Z',
-              'severity': 3,
-              'source': 'mobifd',
-              'message': 'connection dropped',
-            },
-          ]));
+      final (client, _) = _mockClient(
+        (_) => _logResponse([
+          {
+            'timestamp': '2026-06-29T12:00:00Z',
+            'severity': 6,
+            'source': 'kernel',
+            'message': 'wan link up',
+          },
+          {
+            'timestamp': '2026-06-29T12:01:00Z',
+            'severity': 3,
+            'source': 'mobifd',
+            'message': 'connection dropped',
+          },
+        ]),
+      );
 
       final json = _json(await _dispatch(client, {'operation': 'system-log'}));
       final entries = json['entries'] as List;
@@ -88,8 +95,10 @@ void main() {
     });
 
     test('honors a log-path override', () async {
-      final (client, fake) =
-          _mockClient((_) => _logResponse([]), logPath: 'system/logs');
+      final (client, fake) = _mockClient(
+        (_) => _logResponse([]),
+        logPath: 'system/logs',
+      );
       await _dispatch(client, {'operation': 'system-log'});
       expect(_logRequest(fake).url.path, '/api/v1/system/logs');
     });
@@ -102,88 +111,121 @@ void main() {
 
     test('clamps lines below the min in the echoed query', () async {
       final (client, _) = _mockClient((_) => _logResponse([]));
-      final json =
-          _json(await _dispatch(client, {'operation': 'system-log', 'lines': 0}));
+      final json = _json(
+        await _dispatch(client, {'operation': 'system-log', 'lines': 0}),
+      );
       expect((json['query'] as Map)['lines'], 1);
     });
 
     test('rejects an unsafe grep without calling the device', () async {
       final (client, fake) = _mockClient((_) => _logResponse([]));
-      final result = await _dispatch(
-          client, {'operation': 'system-log', 'grep': 'a; rm -rf /'});
+      final result = await _dispatch(client, {
+        'operation': 'system-log',
+        'grep': 'a; rm -rf /',
+      });
       expect(_text(result), contains('rejected'));
       expect(fake.requests, isEmpty);
     });
 
     test('filters by severity client-side', () async {
-      final (client, _) = _mockClient((_) => _logResponse([
-            {'severity': 6, 'message': 'info one'},
-            {'severity': 3, 'message': 'err one'},
-            {'severity': 3, 'message': 'err two'},
-          ]));
-      final json = _json(await _dispatch(
-          client, {'operation': 'system-log', 'severity': 'err'}));
+      final (client, _) = _mockClient(
+        (_) => _logResponse([
+          {'severity': 6, 'message': 'info one'},
+          {'severity': 3, 'message': 'err one'},
+          {'severity': 3, 'message': 'err two'},
+        ]),
+      );
+      final json = _json(
+        await _dispatch(client, {'operation': 'system-log', 'severity': 'err'}),
+      );
       final entries = json['entries'] as List;
       expect(entries, hasLength(2));
-      expect(
-        entries.every((e) => (e as Map)['severity'] == 'err'),
-        isTrue,
-      );
+      expect(entries.every((e) => (e as Map)['severity'] == 'err'), isTrue);
       expect((json['query'] as Map)['severity'], 'err');
     });
 
     test('severity filters by minimum level (keeps at-or-above)', () async {
-      final (client, _) = _mockClient((_) => _logResponse([
-            {'severity': 3, 'message': 'err one'}, // err (more severe)
-            {'severity': 4, 'message': 'warn one'}, // warning
-            {'severity': 6, 'message': 'info one'}, // info (less severe)
-          ]));
-      final json = _json(await _dispatch(
-          client, {'operation': 'system-log', 'severity': 'warning'}));
-      final messages =
-          (json['entries'] as List).map((e) => (e as Map)['message']).toList();
+      final (client, _) = _mockClient(
+        (_) => _logResponse([
+          {'severity': 3, 'message': 'err one'}, // err (more severe)
+          {'severity': 4, 'message': 'warn one'}, // warning
+          {'severity': 6, 'message': 'info one'}, // info (less severe)
+        ]),
+      );
+      final json = _json(
+        await _dispatch(client, {
+          'operation': 'system-log',
+          'severity': 'warning',
+        }),
+      );
+      final messages = (json['entries'] as List)
+          .map((e) => (e as Map)['message'])
+          .toList();
       expect(messages, ['err one', 'warn one']);
     });
 
     test('severity accepts error/warn aliases', () async {
-      final (client, _) = _mockClient((_) => _logResponse([
-            {'severity': 3, 'message': 'err one'},
-            {'severity': 6, 'message': 'info one'},
-          ]));
-      final json = _json(await _dispatch(
-          client, {'operation': 'system-log', 'severity': 'error'}));
-      final messages =
-          (json['entries'] as List).map((e) => (e as Map)['message']).toList();
+      final (client, _) = _mockClient(
+        (_) => _logResponse([
+          {'severity': 3, 'message': 'err one'},
+          {'severity': 6, 'message': 'info one'},
+        ]),
+      );
+      final json = _json(
+        await _dispatch(client, {
+          'operation': 'system-log',
+          'severity': 'error',
+        }),
+      );
+      final messages = (json['entries'] as List)
+          .map((e) => (e as Map)['message'])
+          .toList();
       expect(messages, ['err one']);
     });
 
     test('an unknown severity keeps all entries (tolerant)', () async {
-      final (client, _) = _mockClient((_) => _logResponse([
-            {'severity': 3, 'message': 'err one'},
-            {'severity': 6, 'message': 'info one'},
-          ]));
-      final json = _json(await _dispatch(
-          client, {'operation': 'system-log', 'severity': 'bogus'}));
+      final (client, _) = _mockClient(
+        (_) => _logResponse([
+          {'severity': 3, 'message': 'err one'},
+          {'severity': 6, 'message': 'info one'},
+        ]),
+      );
+      final json = _json(
+        await _dispatch(client, {
+          'operation': 'system-log',
+          'severity': 'bogus',
+        }),
+      );
       expect((json['entries'] as List), hasLength(2));
     });
 
     test('caps entries to lines and emits a next cursor', () async {
-      final many =
-          List.generate(5, (i) => {'severity': 6, 'message': 'line $i'});
+      final many = List.generate(
+        5,
+        (i) => {'severity': 6, 'message': 'line $i'},
+      );
       final (client, _) = _mockClient((_) => _logResponse(many));
-      final json =
-          _json(await _dispatch(client, {'operation': 'system-log', 'lines': 2}));
+      final json = _json(
+        await _dispatch(client, {'operation': 'system-log', 'lines': 2}),
+      );
       expect(json['returned'], 2);
       expect(json['truncated'], true);
       expect(json['next_cursor'], '2');
     });
 
     test('continues paging from a numeric cursor', () async {
-      final many =
-          List.generate(5, (i) => {'severity': 6, 'message': 'line $i'});
+      final many = List.generate(
+        5,
+        (i) => {'severity': 6, 'message': 'line $i'},
+      );
       final (client, fake) = _mockClient((_) => _logResponse(many));
-      final json = _json(await _dispatch(
-          client, {'operation': 'system-log', 'lines': 2, 'cursor': '2'}));
+      final json = _json(
+        await _dispatch(client, {
+          'operation': 'system-log',
+          'lines': 2,
+          'cursor': '2',
+        }),
+      );
       // The cursor is forwarded to the device and echoed back, and the next
       // page pointer advances past it.
       expect(_logRequest(fake).url.queryParameters['cursor'], '2');
@@ -193,11 +235,14 @@ void main() {
 
     test('truncates an overlong message with a marker', () async {
       final long = 'x' * 700;
-      final (client, _) = _mockClient((_) => _logResponse([
-            {'severity': 6, 'message': long},
-          ]));
+      final (client, _) = _mockClient(
+        (_) => _logResponse([
+          {'severity': 6, 'message': long},
+        ]),
+      );
       final json = _json(await _dispatch(client, {'operation': 'system-log'}));
-      final message = ((json['entries'] as List).first as Map)['message'] as String;
+      final message =
+          ((json['entries'] as List).first as Map)['message'] as String;
       expect(message.length, lessThan(long.length));
       expect(message, startsWith('x' * 500));
       expect(message, endsWith('…(truncated)'));
@@ -209,8 +254,12 @@ void main() {
       expect(_logRequest(descFake).url.queryParameters['order'], 'desc');
 
       final (ascClient, ascFake) = _mockClient((_) => _logResponse([]));
-      final json = _json(await _dispatch(
-          ascClient, {'operation': 'system-log', 'newest_first': false}));
+      final json = _json(
+        await _dispatch(ascClient, {
+          'operation': 'system-log',
+          'newest_first': false,
+        }),
+      );
       expect(_logRequest(ascFake).url.queryParameters['order'], 'asc');
       expect((json['query'] as Map)['newest_first'], false);
     });

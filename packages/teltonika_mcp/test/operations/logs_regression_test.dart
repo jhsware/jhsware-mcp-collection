@@ -21,14 +21,20 @@ RutosRestClient _seededClient() {
   final log = _fixture('test/fixtures/system_log.json');
   final fake = FakeHttpClient.handler((request) {
     if (request.url.path == '/api/login') {
-      return FakeResponse.json(200, data: {
-        'data': {'token': 't', 'expires': 299},
-      });
+      return FakeResponse.json(
+        200,
+        data: {
+          'data': {'token': 't', 'expires': 299},
+        },
+      );
     }
     return FakeResponse.json(200, data: log);
   });
-  final config =
-      ServerConfig(host: 'router.local', username: 'u', password: 'p');
+  final config = ServerConfig(
+    host: 'router.local',
+    username: 'u',
+    password: 'p',
+  );
   return RutosRestClient(
     config: config,
     httpClient: JsonHttpClient(baseUrl: config.baseUrl, httpClient: fake),
@@ -37,11 +43,9 @@ RutosRestClient _seededClient() {
 
 void main() {
   test('system-log matches the golden output', () async {
-    final result = await buildTeltonikaRouter(client: _seededClient())
-        .dispatch({'operation': 'system-log'});
-    expect(
-      jsonDecode(_text(result)),
-      _fixture('test/golden/system_log.json'),
-    );
+    final result = await buildTeltonikaRouter(
+      client: _seededClient(),
+    ).dispatch({'operation': 'system-log'});
+    expect(jsonDecode(_text(result)), _fixture('test/golden/system_log.json'));
   });
 }

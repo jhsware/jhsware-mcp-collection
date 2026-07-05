@@ -86,16 +86,28 @@ Map<String, dynamic>? selectUplinkInterface(Map<String, dynamic> response) {
 
 /// Scores how likely [json] is to be the WAN/uplink interface.
 int _uplinkScore(Map<String, dynamic> json) {
-  final name = (pickString(
-              json, ['interface', 'name', 'ifname', 'l3_device', 'device']) ??
-          '')
-      .toLowerCase();
-  final area = (pickString(json, ['area_type', 'zone']) ?? '').toLowerCase();
-  final state =
-      (pickString(json, ['status', 'state', 'connection_state', 'conn_state']) ??
+  final name =
+      (pickString(json, [
+                'interface',
+                'name',
+                'ifname',
+                'l3_device',
+                'device',
+              ]) ??
               '')
           .toLowerCase();
-  final up = pickBool(json, ['up', 'connected', 'online']) ??
+  final area = (pickString(json, ['area_type', 'zone']) ?? '').toLowerCase();
+  final state =
+      (pickString(json, [
+                'status',
+                'state',
+                'connection_state',
+                'conn_state',
+              ]) ??
+              '')
+          .toLowerCase();
+  final up =
+      pickBool(json, ['up', 'connected', 'online']) ??
       (state == 'connected' || state == 'up' || state == 'online');
   var score = 0;
   if (area.contains('wan')) score += 8;
@@ -106,7 +118,9 @@ int _uplinkScore(Map<String, dynamic> json) {
   }
   if (pickString(json, ['gateway', 'gw', 'nexthop']) != null) score += 1;
   // LAN-side interfaces must never beat a plausible WAN candidate.
-  if (name.contains('guest') || name.startsWith('lan') || name.startsWith('br-')) {
+  if (name.contains('guest') ||
+      name.startsWith('lan') ||
+      name.startsWith('br-')) {
     score -= 8;
   }
   return score;

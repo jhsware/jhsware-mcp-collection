@@ -38,7 +38,8 @@ Future<CallToolResult> _signalStatus(
   if (modem == null) {
     return actionableError(
       'No modem was found in the status response.',
-      suggestion: 'Confirm the /modems/status endpoint and shape for this '
+      suggestion:
+          'Confirm the /modems/status endpoint and shape for this '
           'firmware.',
     );
   }
@@ -50,8 +51,12 @@ Future<CallToolResult> _signalSample(
   Map<String, dynamic> args,
 ) async {
   final count = clampLimit(args['samples'], fallback: 5, min: 1, max: 60);
-  final intervalMs =
-      clampLimit(args['interval_ms'], fallback: 1000, min: 0, max: 10000);
+  final intervalMs = clampLimit(
+    args['interval_ms'],
+    fallback: 1000,
+    min: 0,
+    max: 10000,
+  );
   final interval = Duration(milliseconds: intervalMs);
 
   final series = <Map<String, dynamic>>[];

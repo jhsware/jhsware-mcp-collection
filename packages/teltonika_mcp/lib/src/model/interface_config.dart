@@ -13,10 +13,18 @@ class InterfaceConfig {
   /// Parses an interface config object.
   factory InterfaceConfig.fromJson(Map<String, dynamic> json) {
     return InterfaceConfig(
-      mode: pickString(json, ['mode', 'method', 'mobile_mode', 'conn_mode'])
-          ?.toLowerCase(),
-      passthroughMac:
-          pickString(json, ['mac', 'passthrough_mac', 'dhcp_mac', 'target_mac']),
+      mode: pickString(json, [
+        'mode',
+        'method',
+        'mobile_mode',
+        'conn_mode',
+      ])?.toLowerCase(),
+      passthroughMac: pickString(json, [
+        'mac',
+        'passthrough_mac',
+        'dhcp_mac',
+        'target_mac',
+      ]),
     );
   }
 
@@ -28,7 +36,7 @@ class InterfaceConfig {
 
   /// A normalized map for tool output.
   Map<String, dynamic> toJson() => {
-        'mode': mode,
-        'passthrough_mac': passthroughMac,
-      };
+    'mode': mode,
+    'passthrough_mac': passthroughMac,
+  };
 }

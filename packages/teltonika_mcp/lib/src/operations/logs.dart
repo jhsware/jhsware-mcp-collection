@@ -52,7 +52,11 @@ Future<CallToolResult> _systemLog(
   }
 
   // 2. Clamp the requested line count into a context-safe range.
-  final lines = clampLimit(args['lines'], fallback: _defaultLines, max: _maxLines);
+  final lines = clampLimit(
+    args['lines'],
+    fallback: _defaultLines,
+    max: _maxLines,
+  );
   final severity = (args['severity'] as String?)?.trim();
   final since = (args['since'] as String?)?.trim();
   final until = (args['until'] as String?)?.trim();
@@ -105,11 +109,13 @@ Future<CallToolResult> _systemLog(
   final capped = entries.length > lines;
   final visible = capped ? entries.sublist(0, lines) : entries;
   final truncatedEntries = visible
-      .map((e) => e.withMessage(
-            e.message == null
-                ? null
-                : truncateText(e.message!, maxChars: _maxMessageChars),
-          ))
+      .map(
+        (e) => e.withMessage(
+          e.message == null
+              ? null
+              : truncateText(e.message!, maxChars: _maxMessageChars),
+        ),
+      )
       .toList();
 
   // 5. Derive the next page pointer and return the bounded, paginated envelope.

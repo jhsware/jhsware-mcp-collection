@@ -61,11 +61,13 @@ OperationRouter buildTeltonikaRouter({
         'reboot, encrypted configuration backup (save-state), and read-only '
         'system-log access for diagnostics. Operations that disrupt the live '
         'connection require confirm: true.',
-  )..registerAll(_buildOperations(
+  )..registerAll(
+    _buildOperations(
       client,
       backupSecret: backupSecret,
       backupRoot: backupRoot,
-    ));
+    ),
+  );
 }
 
 /// All operation names exposed by the `teltonika` tool, in registration order.

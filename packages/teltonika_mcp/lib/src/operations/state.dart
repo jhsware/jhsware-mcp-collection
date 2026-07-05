@@ -59,8 +59,12 @@ List<Operation> stateOperations(
       },
       handler: withClient(
         client,
-        (c, args) =>
-            _saveState(c, args, backupSecret: backupSecret, backupRoot: backupRoot),
+        (c, args) => _saveState(
+          c,
+          args,
+          backupSecret: backupSecret,
+          backupRoot: backupRoot,
+        ),
       ),
     ),
     Operation(
@@ -170,8 +174,9 @@ Future<CallToolResult> _saveState(
     try {
       // Store only the config payload (strip any {success, data} envelope) and
       // read from the catalogue endpoint, not a name-derived path.
-      sectionData[section.name] =
-          unwrapConfigPayload(await client.getConfig(section.endpoint));
+      sectionData[section.name] = unwrapConfigPayload(
+        await client.getConfig(section.endpoint),
+      );
     } on HttpFailure {
       skipped.add(section.name);
     }
@@ -353,7 +358,7 @@ Future<CallToolResult> _restoreState(
           // fall back to the legacy name-derived path for uncatalogued sections.
           final endpoint =
               configSectionByName(section.name)?.endpoint ??
-                  '${section.name}/config';
+              '${section.name}/config';
           await client.putConfig(
             endpoint,
             section.data ?? const <String, dynamic>{},
@@ -469,8 +474,9 @@ String? validateBackupRoot(String path, String? root) {
   final normalizedRoot = _absoluteNormalized(root);
   final normalizedPath = _absoluteNormalized(path);
   final sep = Platform.pathSeparator;
-  final rootPrefix =
-      normalizedRoot.endsWith(sep) ? normalizedRoot : '$normalizedRoot$sep';
+  final rootPrefix = normalizedRoot.endsWith(sep)
+      ? normalizedRoot
+      : '$normalizedRoot$sep';
   if (normalizedPath == normalizedRoot ||
       normalizedPath.startsWith(rootPrefix)) {
     return null;

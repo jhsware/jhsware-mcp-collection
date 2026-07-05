@@ -21,16 +21,25 @@ RutosRestClient _seededClient() {
   final modem = _fixture('test/fixtures/modem_status.json');
   final fake = FakeHttpClient.handler((request) {
     if (request.url.path == '/api/login') {
-      return FakeResponse.json(200, data: {
-        'data': {'token': 't', 'expires': 299},
-      });
+      return FakeResponse.json(
+        200,
+        data: {
+          'data': {'token': 't', 'expires': 299},
+        },
+      );
     }
-    return FakeResponse.json(200, data: {
-      'data': [modem],
-    });
+    return FakeResponse.json(
+      200,
+      data: {
+        'data': [modem],
+      },
+    );
   });
-  final config =
-      ServerConfig(host: 'router.local', username: 'u', password: 'p');
+  final config = ServerConfig(
+    host: 'router.local',
+    username: 'u',
+    password: 'p',
+  );
   return RutosRestClient(
     config: config,
     httpClient: JsonHttpClient(baseUrl: config.baseUrl, httpClient: fake),
@@ -39,8 +48,9 @@ RutosRestClient _seededClient() {
 
 void main() {
   test('signal-status matches the golden output', () async {
-    final result = await buildTeltonikaRouter(client: _seededClient())
-        .dispatch({'operation': 'signal-status'});
+    final result = await buildTeltonikaRouter(
+      client: _seededClient(),
+    ).dispatch({'operation': 'signal-status'});
     expect(
       jsonDecode(_text(result)),
       _fixture('test/golden/signal_status.json'),
@@ -48,8 +58,9 @@ void main() {
   });
 
   test('serving-cell matches the golden output', () async {
-    final result = await buildTeltonikaRouter(client: _seededClient())
-        .dispatch({'operation': 'serving-cell'});
+    final result = await buildTeltonikaRouter(
+      client: _seededClient(),
+    ).dispatch({'operation': 'serving-cell'});
     expect(
       jsonDecode(_text(result)),
       _fixture('test/golden/serving_cell.json'),
@@ -57,9 +68,9 @@ void main() {
   });
 
   test('signal-sample over the fixture yields a stable summary', () async {
-    final result = await buildTeltonikaRouter(client: _seededClient()).dispatch(
-      {'operation': 'signal-sample', 'samples': 3, 'interval_ms': 0},
-    );
+    final result = await buildTeltonikaRouter(
+      client: _seededClient(),
+    ).dispatch({'operation': 'signal-sample', 'samples': 3, 'interval_ms': 0});
     final json = jsonDecode(_text(result)) as Map<String, dynamic>;
     expect(json['collected_samples'], 3);
     final summary = json['summary'] as Map<String, dynamic>;

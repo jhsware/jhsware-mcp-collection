@@ -37,10 +37,15 @@ class LogEntry {
       severity: _normalizeSeverity(
         pickRaw(json, ['severity', 'priority', 'level', 'prio', 'loglevel']),
       ),
-      source: pickString(
-        json,
-        ['source', 'program', 'identifier', 'ident', 'tag', 'facility', 'app'],
-      ),
+      source: pickString(json, [
+        'source',
+        'program',
+        'identifier',
+        'ident',
+        'tag',
+        'facility',
+        'app',
+      ]),
       message: pickString(json, ['message', 'msg', 'text', 'log', 'event']),
     );
   }
@@ -60,19 +65,19 @@ class LogEntry {
 
   /// Returns a copy with [message] replaced (used to apply truncation).
   LogEntry withMessage(String? newMessage) => LogEntry(
-        timestamp: timestamp,
-        severity: severity,
-        source: source,
-        message: newMessage,
-      );
+    timestamp: timestamp,
+    severity: severity,
+    source: source,
+    message: newMessage,
+  );
 
   /// The normalized shape emitted in tool output.
   Map<String, dynamic> toJson() => {
-        'timestamp': timestamp,
-        'severity': severity,
-        'source': source,
-        'message': message,
-      };
+    'timestamp': timestamp,
+    'severity': severity,
+    'source': source,
+    'message': message,
+  };
 }
 
 String? _normalizeTimestamp(Object? raw) {
@@ -142,8 +147,12 @@ class LogPage {
     return LogPage(
       entries: records.map(LogEntry.fromJson).toList(),
       total: pickInt(response, ['total', 'count', 'total_count', 'num']),
-      nextCursor:
-          pickString(response, ['next_cursor', 'cursor', 'next', 'after']),
+      nextCursor: pickString(response, [
+        'next_cursor',
+        'cursor',
+        'next',
+        'after',
+      ]),
     );
   }
 
@@ -164,22 +173,28 @@ class LogPage {
 
   /// The entries plus a pagination block built by the mcp_core helper.
   Map<String, dynamic> toJson() => {
-        'entries': entries.map((e) => e.toJson()).toList(),
-        ...paginationMeta(
-          returned: entries.length,
-          total: total,
-          truncated: truncated,
-          nextCursor: nextCursor,
-          nextOffset: nextOffset,
-        ),
-      };
+    'entries': entries.map((e) => e.toJson()).toList(),
+    ...paginationMeta(
+      returned: entries.length,
+      total: total,
+      truncated: truncated,
+      nextCursor: nextCursor,
+      nextOffset: nextOffset,
+    ),
+  };
 }
 
 List<Map<String, dynamic>> _extractRecords(Map<String, dynamic> response) {
-  final data = pickRaw(
-        response,
-        ['data', 'log', 'logs', 'entries', 'messages', 'items', 'result'],
-      ) ??
+  final data =
+      pickRaw(response, [
+        'data',
+        'log',
+        'logs',
+        'entries',
+        'messages',
+        'items',
+        'result',
+      ]) ??
       response;
   if (data is List) {
     return data.map(_asRecord).whereType<Map<String, dynamic>>().toList();

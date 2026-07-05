@@ -23,15 +23,28 @@ class AntennaStatus {
   /// Parses a single modem object.
   factory AntennaStatus.fromJson(Map<String, dynamic> json) {
     return AntennaStatus(
-      mainRsrp: pickNum(
-          json, ['rsrp0', 'rsrp_0', 'rsrp_main', 'main_rsrp', 'rsrp_ant0']),
-      auxRsrp: pickNum(
-          json, ['rsrp1', 'rsrp_1', 'rsrp_aux', 'aux_rsrp', 'rsrp_ant1']),
+      mainRsrp: pickNum(json, [
+        'rsrp0',
+        'rsrp_0',
+        'rsrp_main',
+        'main_rsrp',
+        'rsrp_ant0',
+      ]),
+      auxRsrp: pickNum(json, [
+        'rsrp1',
+        'rsrp_1',
+        'rsrp_aux',
+        'aux_rsrp',
+        'rsrp_ant1',
+      ]),
       overallRsrp: pickNum(json, ['rsrp', 'RSRP']),
       sinr: pickNum(json, ['sinr', 'SINR', 'snr']),
       mimo: pickString(json, ['mimo', 'mimo_mode', 'mimo_state']),
-      carrierAggregation:
-          pickString(json, ['ca', 'carrier_aggregation', 'ca_state']),
+      carrierAggregation: pickString(json, [
+        'ca',
+        'carrier_aggregation',
+        'ca_state',
+      ]),
     );
   }
 
@@ -76,7 +89,8 @@ class AntennaStatus {
     }
     return {
       'per_antenna': false,
-      'note': 'Per-antenna RSRP not exposed by this firmware; '
+      'note':
+          'Per-antenna RSRP not exposed by this firmware; '
           'showing overall metrics.',
       'rsrp': _metric(overallRsrp, SignalQuality.rateRsrp(overallRsrp), 'dBm'),
       'sinr': _metric(sinr, SignalQuality.rateSinr(sinr), 'dB'),
@@ -89,8 +103,7 @@ class AntennaStatus {
     num? value,
     SignalRating rating,
     String unit,
-  ) =>
-      {'value': value, 'unit': unit, 'rating': rating.name};
+  ) => {'value': value, 'unit': unit, 'rating': rating.name};
 
   static String? _balance(num? delta) {
     if (delta == null) return null;

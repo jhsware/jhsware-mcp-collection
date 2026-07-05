@@ -18,14 +18,20 @@ Map<String, dynamic> _json(CallToolResult result) =>
 RutosRestClient _mockClient(FakeResponse Function(RecordedRequest) modems) {
   final fake = FakeHttpClient.handler((request) {
     if (request.url.path == '/api/login') {
-      return FakeResponse.json(200, data: {
-        'data': {'token': 't', 'expires': 299},
-      });
+      return FakeResponse.json(
+        200,
+        data: {
+          'data': {'token': 't', 'expires': 299},
+        },
+      );
     }
     return modems(request);
   });
-  final config =
-      ServerConfig(host: 'router.local', username: 'u', password: 'p');
+  final config = ServerConfig(
+    host: 'router.local',
+    username: 'u',
+    password: 'p',
+  );
   return RutosRestClient(
     config: config,
     httpClient: JsonHttpClient(baseUrl: config.baseUrl, httpClient: fake),
@@ -35,12 +41,14 @@ RutosRestClient _mockClient(FakeResponse Function(RecordedRequest) modems) {
 Future<CallToolResult> _dispatch(
   RutosRestClient client,
   Map<String, dynamic> args,
-) =>
-    buildTeltonikaRouter(client: client).dispatch(args);
+) => buildTeltonikaRouter(client: client).dispatch(args);
 
 void main() {
   test('signal-status normalizes metrics and derives ratings', () async {
-    final client = _mockClient((_) => FakeResponse.json(200, data: {
+    final client = _mockClient(
+      (_) => FakeResponse.json(
+        200,
+        data: {
           'data': [
             {
               'rsrp': -95,
@@ -53,11 +61,16 @@ void main() {
               'conntype': '4G (LTE)',
             },
           ],
-        }));
+        },
+      ),
+    );
 
     final json = _json(await _dispatch(client, {'operation': 'signal-status'}));
-    expect((json['signal'] as Map)['rsrp'],
-        {'value': -95, 'unit': 'dBm', 'rating': 'good'});
+    expect((json['signal'] as Map)['rsrp'], {
+      'value': -95,
+      'unit': 'dBm',
+      'rating': 'good',
+    });
     expect((json['network'] as Map)['operator'], 'Telia');
     expect((json['network'] as Map)['band'], 'B3');
   });
@@ -66,17 +79,23 @@ void main() {
     var calls = 0;
     final client = _mockClient((_) {
       calls++;
-      return FakeResponse.json(200, data: {
-        'data': [
-          {'rsrp': -100, 'sinr': 10},
-        ],
-      });
+      return FakeResponse.json(
+        200,
+        data: {
+          'data': [
+            {'rsrp': -100, 'sinr': 10},
+          ],
+        },
+      );
     });
 
-    final json = _json(await _dispatch(
-      client,
-      {'operation': 'signal-sample', 'samples': 4, 'interval_ms': 0},
-    ));
+    final json = _json(
+      await _dispatch(client, {
+        'operation': 'signal-sample',
+        'samples': 4,
+        'interval_ms': 0,
+      }),
+    );
 
     expect(calls, 4);
     expect(json['collected_samples'], 4);
@@ -90,22 +109,29 @@ void main() {
     var calls = 0;
     final client = _mockClient((_) {
       calls++;
-      return FakeResponse.json(200, data: {
-        'data': [
-          {'rsrp': -90},
-        ],
-      });
+      return FakeResponse.json(
+        200,
+        data: {
+          'data': [
+            {'rsrp': -90},
+          ],
+        },
+      );
     });
 
-    await _dispatch(
-      client,
-      {'operation': 'signal-sample', 'samples': 0, 'interval_ms': 0},
-    );
+    await _dispatch(client, {
+      'operation': 'signal-sample',
+      'samples': 0,
+      'interval_ms': 0,
+    });
     expect(calls, 1, reason: 'a request for 0 samples is clamped up to 1');
   });
 
   test('serving-cell returns the cell identity fields', () async {
-    final client = _mockClient((_) => FakeResponse.json(200, data: {
+    final client = _mockClient(
+      (_) => FakeResponse.json(
+        200,
+        data: {
           'data': [
             {
               'id': 'm1',
@@ -115,7 +141,9 @@ void main() {
               'operator': 'Telia',
             },
           ],
-        }));
+        },
+      ),
+    );
 
     final json = _json(await _dispatch(client, {'operation': 'serving-cell'}));
     expect(json['modem_id'], 'm1');
@@ -124,8 +152,9 @@ void main() {
   });
 
   test('an empty modem list yields an actionable error', () async {
-    final client =
-        _mockClient((_) => FakeResponse.json(200, data: {'data': []}));
+    final client = _mockClient(
+      (_) => FakeResponse.json(200, data: {'data': []}),
+    );
     final result = await _dispatch(client, {'operation': 'signal-status'});
     expect(_text(result), contains('No modem'));
   });

@@ -20,8 +20,13 @@ class DeviceStatus {
   factory DeviceStatus.fromJson(Map<String, dynamic> json) {
     return DeviceStatus(
       model: pickString(json, ['model', 'board_name', 'device', 'name']),
-      firmware: pickString(json,
-          ['firmware', 'fw_version', 'firmware_version', 'version', 'fw']),
+      firmware: pickString(json, [
+        'firmware',
+        'fw_version',
+        'firmware_version',
+        'version',
+        'fw',
+      ]),
       serial: pickString(json, ['serial', 'serial_number', 'sn']),
       uptimeSeconds: pickInt(json, ['uptime', 'uptime_seconds']),
       // TODO(verify): units (percent vs fraction vs bytes).
@@ -33,8 +38,12 @@ class DeviceStatus {
   /// Memory usage from a direct key, or derived (used percent, rounded) from
   /// a nested `memory: {total, free|available}` object.
   static num? _memoryUsage(Map<String, dynamic> json) {
-    final direct =
-        pickNum(json, ['mem_usage', 'memory_usage', 'ram_usage', 'mem']);
+    final direct = pickNum(json, [
+      'mem_usage',
+      'memory_usage',
+      'ram_usage',
+      'mem',
+    ]);
     if (direct != null) return direct;
     final memory = json['memory'];
     if (memory is Map<String, dynamic>) {
@@ -84,11 +93,11 @@ class DeviceStatus {
 
   /// A normalized map for tool output.
   Map<String, dynamic> toJson() => {
-        'model': model,
-        'firmware': firmware,
-        'serial': serial,
-        'uptime_seconds': uptimeSeconds,
-        'memory_usage': memoryUsage,
-        'cpu_usage': cpuUsage,
-      };
+    'model': model,
+    'firmware': firmware,
+    'serial': serial,
+    'uptime_seconds': uptimeSeconds,
+    'memory_usage': memoryUsage,
+    'cpu_usage': cpuUsage,
+  };
 }

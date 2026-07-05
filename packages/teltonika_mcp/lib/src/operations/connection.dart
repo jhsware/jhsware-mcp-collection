@@ -16,8 +16,9 @@ Future<CallToolResult> _connectionModeStatus(
 ) async {
   // TODO(verify): /interfaces/config (mobile) — mode + passthrough MAC.
   final config = InterfaceConfig.fromJson(
-      firstModem(await client.getJson('interfaces/config')) ??
-          const <String, dynamic>{});
+    firstModem(await client.getJson('interfaces/config')) ??
+        const <String, dynamic>{},
+  );
   return jsonResult({'mode': config.mode, 'target_mac': config.passthroughMac});
 }
 
@@ -43,7 +44,8 @@ Future<CallToolResult> _setConnectionMode(
       (mac == null || mac.isEmpty)) {
     return actionableError(
       'A target MAC is required for $mode mode.',
-      suggestion: 'Provide mac=<the downstream UniFi router WAN MAC> so the '
+      suggestion:
+          'Provide mac=<the downstream UniFi router WAN MAC> so the '
           'public IP is handed to it.',
     );
   }
@@ -62,7 +64,8 @@ Future<CallToolResult> _wifiStatus(
 ) async {
   // TODO(verify): /wireless/devices/status + /wireless/interfaces/config.
   final response = await client.getJson('wireless/status');
-  final raw = response['data'] ??
+  final raw =
+      response['data'] ??
       response['radios'] ??
       response['interfaces'] ??
       response['results'];

@@ -22,15 +22,24 @@ class UplinkStatus {
   /// Parses an uplink/interface status object.
   factory UplinkStatus.fromJson(Map<String, dynamic> json) {
     return UplinkStatus(
-      interface: pickString(
-          json, ['interface', 'ifname', 'l3_device', 'device', 'uplink', 'name']),
+      interface: pickString(json, [
+        'interface',
+        'ifname',
+        'l3_device',
+        'device',
+        'uplink',
+        'name',
+      ]),
       connectionState: _connectionState(json),
       wanIp: pickString(json, ['wan_ip', 'ipaddr', 'ip', 'ipv4', 'address']),
       gateway: pickString(json, ['gateway', 'gw', 'nexthop']),
       dns: _dns(json),
       uptimeSeconds: pickInt(json, ['uptime', 'connection_uptime']),
-      defaultRoute:
-          pickString(json, ['default_route', 'defaultroute', 'route']),
+      defaultRoute: pickString(json, [
+        'default_route',
+        'defaultroute',
+        'route',
+      ]),
       rxBytes: pickInt(json, ['rx_bytes', 'rx', 'rx_bytes_total']),
       txBytes: pickInt(json, ['tx_bytes', 'tx', 'tx_bytes_total']),
     );
@@ -65,19 +74,23 @@ class UplinkStatus {
 
   /// A normalized map for tool output.
   Map<String, dynamic> toJson() => {
-        'interface': interface,
-        'connection_state': connectionState,
-        'wan_ip': wanIp,
-        'gateway': gateway,
-        'dns': dns,
-        'uptime_seconds': uptimeSeconds,
-        'default_route': defaultRoute,
-        'counters': {'rx_bytes': rxBytes, 'tx_bytes': txBytes},
-      };
+    'interface': interface,
+    'connection_state': connectionState,
+    'wan_ip': wanIp,
+    'gateway': gateway,
+    'dns': dns,
+    'uptime_seconds': uptimeSeconds,
+    'default_route': defaultRoute,
+    'counters': {'rx_bytes': rxBytes, 'tx_bytes': txBytes},
+  };
 
   static String? _connectionState(Map<String, dynamic> json) {
-    final explicit =
-        pickString(json, ['status', 'state', 'connection_state', 'conn_state']);
+    final explicit = pickString(json, [
+      'status',
+      'state',
+      'connection_state',
+      'conn_state',
+    ]);
     if (explicit != null) return explicit;
     final up = pickBool(json, ['up', 'connected', 'online']);
     if (up != null) return up ? 'up' : 'down';

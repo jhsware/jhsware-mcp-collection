@@ -25,10 +25,17 @@ class ModemConfig {
       );
     }
     return ModemConfig(
-      bandSelection: pickString(json, ['band_selection', 'band_mode', 'bandlock']),
+      bandSelection: pickString(json, [
+        'band_selection',
+        'band_mode',
+        'bandlock',
+      ]),
       lockedBands: lockedBands,
-      operatorSelection:
-          pickString(json, ['operator_selection', 'operator_mode', 'net_mode']),
+      operatorSelection: pickString(json, [
+        'operator_selection',
+        'operator_mode',
+        'net_mode',
+      ]),
       operatorCode: pickString(json, ['operator_code', 'operator', 'plmn']),
     );
   }
@@ -47,9 +54,9 @@ class ModemConfig {
 
   /// A normalized map for tool output.
   Map<String, dynamic> toJson() => {
-        'band_selection': bandSelection,
-        'locked_bands': lockedBands,
-        'operator_selection': operatorSelection,
-        'operator_code': operatorCode,
-      };
+    'band_selection': bandSelection,
+    'locked_bands': lockedBands,
+    'operator_selection': operatorSelection,
+    'operator_code': operatorCode,
+  };
 }

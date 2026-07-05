@@ -61,8 +61,11 @@ void main() {
       expect(status.rsrpRating, SignalRating.good);
       expect(status.sinrRating, SignalRating.good);
       final json = status.toJson();
-      expect((json['signal'] as Map)['rsrp'],
-          {'value': -95, 'unit': 'dBm', 'rating': 'good'});
+      expect((json['signal'] as Map)['rsrp'], {
+        'value': -95,
+        'unit': 'dBm',
+        'rating': 'good',
+      });
       expect((json['network'] as Map)['operator'], 'Telia');
     });
 
@@ -90,8 +93,9 @@ void main() {
     });
 
     test('WirelessStatus parses a list of radios', () {
-      final wireless =
-          WirelessStatus.fromList(_fixture('wireless') as List<dynamic>);
+      final wireless = WirelessStatus.fromList(
+        _fixture('wireless') as List<dynamic>,
+      );
       expect(wireless.radios, hasLength(2));
       expect(wireless.radios.first.band, '2g');
       expect(wireless.radios.first.enabled, isTrue);
@@ -125,11 +129,15 @@ void main() {
     });
 
     test('FirmwareStatus infers update availability from versions', () {
-      final firmware = FirmwareStatus.fromJson(
-          {'version': '1.0', 'available': '1.1'});
+      final firmware = FirmwareStatus.fromJson({
+        'version': '1.0',
+        'available': '1.1',
+      });
       expect(firmware.updateAvailable, isTrue);
-      final current = FirmwareStatus.fromJson(
-          {'version': '1.1', 'available': '1.1'});
+      final current = FirmwareStatus.fromJson({
+        'version': '1.1',
+        'available': '1.1',
+      });
       expect(current.updateAvailable, isFalse);
     });
   });

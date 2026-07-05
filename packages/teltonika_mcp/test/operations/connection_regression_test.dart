@@ -23,14 +23,20 @@ RutosRestClient _seededClient() {
   final fake = FakeHttpClient.handler((request) {
     final path = request.url.path;
     if (path == '/api/login') {
-      return FakeResponse.json(200, data: {
-        'data': {'token': 't', 'expires': 299},
-      });
+      return FakeResponse.json(
+        200,
+        data: {
+          'data': {'token': 't', 'expires': 299},
+        },
+      );
     }
     if (path == '/api/v1/interfaces/config') {
-      return FakeResponse.json(200, data: {
-        'data': [interfaceConfig],
-      });
+      return FakeResponse.json(
+        200,
+        data: {
+          'data': [interfaceConfig],
+        },
+      );
     }
     if (path == '/api/v1/wireless/status') {
       return FakeResponse.json(200, data: {'data': wireless});
@@ -46,8 +52,9 @@ RutosRestClient _seededClient() {
 
 void main() {
   test('connection-mode-status matches the golden output', () async {
-    final result = await buildTeltonikaRouter(client: _seededClient())
-        .dispatch({'operation': 'connection-mode-status'});
+    final result = await buildTeltonikaRouter(
+      client: _seededClient(),
+    ).dispatch({'operation': 'connection-mode-status'});
     expect(
       jsonDecode(_text(result)),
       _fixture('test/golden/connection_mode_status.json'),
@@ -55,15 +62,19 @@ void main() {
   });
 
   test('wifi-status matches the golden output', () async {
-    final result = await buildTeltonikaRouter(client: _seededClient())
-        .dispatch({'operation': 'wifi-status'});
+    final result = await buildTeltonikaRouter(
+      client: _seededClient(),
+    ).dispatch({'operation': 'wifi-status'});
     expect(jsonDecode(_text(result)), _fixture('test/golden/wifi_status.json'));
   });
 
-  test('set-connection-mode without confirm returns the confirm-required error',
-      () async {
-    final result = await buildTeltonikaRouter(client: _seededClient())
-        .dispatch({'operation': 'set-connection-mode', 'mode': 'nat'});
-    expect(_text(result), contains('disrupts the live system'));
-  });
+  test(
+    'set-connection-mode without confirm returns the confirm-required error',
+    () async {
+      final result = await buildTeltonikaRouter(
+        client: _seededClient(),
+      ).dispatch({'operation': 'set-connection-mode', 'mode': 'nat'});
+      expect(_text(result), contains('disrupts the live system'));
+    },
+  );
 }

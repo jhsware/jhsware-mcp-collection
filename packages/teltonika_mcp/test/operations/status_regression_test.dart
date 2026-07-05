@@ -21,16 +21,25 @@ Object _fixture(String path) => jsonDecode(File(path).readAsStringSync());
 RutosRestClient _seededClient(Object fixture) {
   final fake = FakeHttpClient.handler((request) {
     if (request.url.path == '/api/login') {
-      return FakeResponse.json(200, data: {
-        'data': {'token': 't', 'expires': 299},
-      });
+      return FakeResponse.json(
+        200,
+        data: {
+          'data': {'token': 't', 'expires': 299},
+        },
+      );
     }
-    return FakeResponse.json(200, data: {
-      'data': [fixture],
-    });
+    return FakeResponse.json(
+      200,
+      data: {
+        'data': [fixture],
+      },
+    );
   });
-  final config =
-      ServerConfig(host: 'router.local', username: 'u', password: 'p');
+  final config = ServerConfig(
+    host: 'router.local',
+    username: 'u',
+    password: 'p',
+  );
   return RutosRestClient(
     config: config,
     httpClient: JsonHttpClient(baseUrl: config.baseUrl, httpClient: fake),
@@ -39,8 +48,9 @@ RutosRestClient _seededClient(Object fixture) {
 
 Future<Object?> _run(String operation, String fixtureName) async {
   final client = _seededClient(_fixture('test/fixtures/$fixtureName.json'));
-  final result = await buildTeltonikaRouter(client: client)
-      .dispatch({'operation': operation});
+  final result = await buildTeltonikaRouter(
+    client: client,
+  ).dispatch({'operation': operation});
   return jsonDecode(_text(result));
 }
 
