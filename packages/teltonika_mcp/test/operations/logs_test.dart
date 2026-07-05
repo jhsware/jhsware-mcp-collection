@@ -18,8 +18,9 @@ Map<String, dynamic> _json(CallToolResult result) =>
 /// succeeds. The shared [FakeHttpClient] is returned so a test can assert the
 /// forwarded request (query params).
 (RutosRestClient, FakeHttpClient) _mockClient(
-  FakeResponse Function(RecordedRequest) logs,
-) {
+  FakeResponse Function(RecordedRequest) logs, {
+  String? logPath,
+}) {
   final fake = FakeHttpClient.handler((request) {
     if (request.url.path == '/api/login') {
       return FakeResponse.json(200, data: {
@@ -33,6 +34,7 @@ Map<String, dynamic> _json(CallToolResult result) =>
   final client = RutosRestClient(
     config: config,
     httpClient: JsonHttpClient(baseUrl: config.baseUrl, httpClient: fake),
+    logPath: logPath,
   );
   return (client, fake);
 }
@@ -47,7 +49,7 @@ FakeResponse _logResponse(List<Map<String, dynamic>> entries) =>
     FakeResponse.json(200, data: {'data': entries});
 
 RecordedRequest _logRequest(FakeHttpClient fake) =>
-    fake.requests.firstWhere((r) => r.url.path.endsWith('/system/logs'));
+    fake.requests.firstWhere((r) => r.url.path != '/api/login');
 
 void main() {
   group('system-log operation', () {
@@ -79,6 +81,19 @@ void main() {
       expect((json['query'] as Map)['newest_first'], true);
     });
 
+    test('fetches the documented events_log path by default', () async {
+      final (client, fake) = _mockClient((_) => _logResponse([]));
+      await _dispatch(client, {'operation': 'system-log'});
+      expect(_logRequest(fake).url.path, '/api/v1/events_log/config/system');
+    });
+
+    test('honors a log-path override', () async {
+      final (client, fake) =
+          _mockClient((_) => _logResponse([]), logPath: 'system/logs');
+      await _dispatch(client, {'operation': 'system-log'});
+      expect(_logRequest(fake).url.path, '/api/v1/system/logs');
+    });
+
     test('clamps lines above the max and forwards it as limit', () async {
       final (client, fake) = _mockClient((_) => _logResponse([]));
       await _dispatch(client, {'operation': 'system-log', 'lines': 9999});
@@ -97,10 +112,7 @@ void main() {
       final result = await _dispatch(
           client, {'operation': 'system-log', 'grep': 'a; rm -rf /'});
       expect(_text(result), contains('rejected'));
-      expect(
-        fake.requests.where((r) => r.url.path.endsWith('/system/logs')),
-        isEmpty,
-      );
+      expect(fake.requests, isEmpty);
     });
 
     test('filters by severity client-side', () async {

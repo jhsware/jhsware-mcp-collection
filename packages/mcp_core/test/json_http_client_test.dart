@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:http/http.dart' as http;
 import 'package:mcp_core/mcp_core.dart';
@@ -195,6 +196,35 @@ void main() {
       expect(insecure, isNotNull);
       secure.close();
       insecure.close();
+    });
+
+    test('maps a TLS handshake failure to an actionable ConnectionFailure',
+        () async {
+      // Simulates a self-signed device certificate rejected during the
+      // handshake (the raw exception previously escaped unmapped).
+      final fake = FakeHttpClient.handler(
+        (_) => throw HandshakeException(
+          'Handshake error in client',
+          OSError('CERTIFICATE_VERIFY_FAILED: self signed certificate', 1),
+        ),
+      );
+      final client = JsonHttpClient(
+        baseUrl: 'https://device.local',
+        httpClient: fake,
+      );
+
+      await expectLater(
+        client.getJson('/api/x'),
+        throwsA(
+          isA<ConnectionFailure>()
+              .having((e) => e.message, 'message', contains('TLS handshake'))
+              .having(
+                (e) => e.message,
+                'message',
+                contains('--insecure-tls'),
+              ),
+        ),
+      );
     });
   });
 }

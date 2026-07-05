@@ -22,6 +22,11 @@ Functional endpoints resolve to `/api/<version>/<path>` (default version `v1`,
 override with `--api-version`); `login`/`logout` live directly under `/api`.
 Every path below is written **relative to `/api/<version>`**.
 
+Two paths flagged by the 2026-07 live triage (both returned HTTP 403) can be
+overridden per device without a rebuild: `--log-path` / `TELTONIKA_LOG_PATH`
+(system-log; default `events_log/config/system`) and `--ping-path` /
+`TELTONIKA_PING_PATH` (ping; default `diagnostics/ping`).
+
 ## Safety principles
 
 - Work strictly top-down: **Phase 1 (read-only) first**, then Phase 2, then
@@ -53,10 +58,10 @@ Every path below is written **relative to `/api/<version>`**.
 | 6 | `wifi-status` | `wireless/status` (candidate `wireless/devices/status`) | `WirelessStatus` (radios, SSID, enabled) | Confirm status path + fields | `model/wireless.dart`; path in `connection.dart` |
 | 7 | `data-usage` | `mobile/usage` | `DataUsage` (`tx`/`rx`/`period`, units bytes vs MB) | Confirm endpoint **and units** | `model/data_usage.dart` |
 | 8 | `failover-status` | `internet/status` (candidate mwan status) | `FailoverStatus` (`status`/`uptime`/`interface`) | Confirm state/uptime/route fields | `model/failover_status.dart`; path in `data.dart` |
-| 9 | `uplink-status` | `interfaces/status` (candidate `internet/status`) | `UplinkStatus` | Confirm path + fields | `model/uplink_status.dart`; path in `status.dart` |
-| 10 | `device-status` | `system/device/status` | `DeviceStatus` (memory/CPU — **units** TODO) | Confirm memory/CPU units (percent vs fraction vs bytes) | `model/device_status.dart` |
+| 9 | `uplink-status` | `interfaces/status` (candidate `internet/status`) | `UplinkStatus` (2026-07 triage: the response lists ALL interfaces; a WAN-aware selector now picks the uplink — first-entry parsing had reported the `guest` bridge) | Confirm path + fields, and that the selector picks the mobile WAN | `selectUplinkInterface` in `status.dart`; `model/uplink_status.dart` |
+| 10 | `device-status` | `system/device/status` | `DeviceStatus` (memory/CPU — **units** TODO; 2026-07 triage: grouped sub-objects are merged flat via `flattenDeviceStatus`, memory derived from `{total, free}`, CPU from a loadavg list) | Confirm memory/CPU units (percent vs fraction vs bytes) and the real field names | `flattenDeviceStatus` in `device.dart`; `model/device_status.dart` |
 | 11 | `firmware-status` | `system/fota/device/status` | `FirmwareStatus` | Confirm FOTA fields | `model/firmware_status.dart` |
-| 12 | `system-log` | `system/logs` (candidates `log`, `system/system/logs`) | `LogPage`/`LogEntry` (severity/message/timestamp; PRI reduced mod 8) | Confirm the real log path + entry shape (array vs newline string) | `RutosRestClient.systemLogPath`; `model/log_entry.dart` |
+| 12 | `system-log` | `events_log/config/system` (default per Web API fundamentals; 2026-07 triage: the earlier guess `system/logs` → HTTP 403. Override without rebuild: `--log-path` / `TELTONIKA_LOG_PATH`) | `LogPage`/`LogEntry` (severity/message/timestamp; PRI reduced mod 8) | Confirm the real log path + entry shape (array vs newline string) | `RutosRestClient.defaultSystemLogPath`; `model/log_entry.dart` |
 | 13 | `save-state` GETs (all sections) | `<section>/config` for each `ConfigSection.endpoint` (system, ntpclient, dhcp, dropbear, openvpn, ping_reboot, firewall, wireless, network, mobile, simcard) | raw UCI payload, envelope stripped by `unwrapConfigPayload` | For each section, GET and confirm a config payload returns (a 404 is tolerated and the section is skipped) | `backup/config_sections.dart` endpoints; unwrap in `rest_client.dart` |
 
 Phase-1 note: `save-state` itself is read-only. Running `save-state` against the

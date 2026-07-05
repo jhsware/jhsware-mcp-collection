@@ -95,7 +95,7 @@ RutosRestClient _server() {
         return list(firmware);
       case '/api/v1/diagnostics/ping':
         return list(ping);
-      case '/api/v1/system/logs':
+      case '/api/v1/events_log/config/system':
         return FakeResponse.json(200, data: systemLog);
       case '/api/v1/interfaces/status':
         return list(uplink);

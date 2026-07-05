@@ -17,8 +17,14 @@ class RutosRestClient {
   /// [httpClient] is primarily for tests; in production it is built from
   /// [config] (base URL + self-signed-TLS policy). The same client is used for
   /// both the login call and functional calls.
-  RutosRestClient({required this.config, JsonHttpClient? httpClient})
-      : _http = httpClient ??
+  RutosRestClient({
+    required this.config,
+    JsonHttpClient? httpClient,
+    String? logPath,
+    String? pingPath,
+  })  : systemLogPath = logPath ?? defaultSystemLogPath,
+        pingPath = pingPath ?? defaultPingPath,
+        _http = httpClient ??
             JsonHttpClient(
               baseUrl: config.baseUrl,
               timeout: const Duration(seconds: 30),
@@ -36,14 +42,30 @@ class RutosRestClient {
   /// The pinned API version segment (e.g. `v1`).
   String get apiVersion => config.apiVersion ?? 'v1';
 
-  /// Candidate RutOS system-log endpoint, used by the `system-log` operation.
+  /// Default system-log endpoint, per the Web API fundamentals doc
+  /// (`GET /api/events_log/config/system?limit=N`). The earlier guess
+  /// `system/logs` returned HTTP 403 on a live TCR100 (2026-07 triage).
   ///
-  /// TODO(verify): confirm the real path on a live TCR100. RutOS 7.x firmwares
-  /// have been observed to expose the system log under `system/logs`
-  /// (resolved here to `/api/<version>/system/logs`); other candidates are
-  /// `/api/log` and `/api/system/system/logs`. The payload is parsed
-  /// tolerantly by `LogEntry`/`LogPage`.
-  static const String systemLogPath = 'system/logs';
+  /// TODO(verify): confirm against the TCR100 reference for the installed
+  /// firmware; correct per-device with `--log-path` / `TELTONIKA_LOG_PATH`
+  /// without rebuilding.
+  static const String defaultSystemLogPath = 'events_log/config/system';
+
+  /// Default router-side ping endpoint.
+  ///
+  /// TODO(verify): returned HTTP 403 on a live TCR100 (2026-07 triage) —
+  /// either the path moved in current RutOS or the API account lacks the
+  /// endpoint group. Correct per-device with `--ping-path` /
+  /// `TELTONIKA_PING_PATH` without rebuilding.
+  static const String defaultPingPath = 'diagnostics/ping';
+
+  /// System-log endpoint used by the `system-log` operation (relative to
+  /// `/api/<version>`); payloads are parsed tolerantly by `LogEntry`/`LogPage`.
+  final String systemLogPath;
+
+  /// Ping endpoint used by the `ping` operation (relative to
+  /// `/api/<version>`).
+  final String pingPath;
 
   String _apiPath(String path) {
     final clean = path.startsWith('/') ? path.substring(1) : path;

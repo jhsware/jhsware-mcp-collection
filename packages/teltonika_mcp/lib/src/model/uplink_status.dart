@@ -23,7 +23,7 @@ class UplinkStatus {
   factory UplinkStatus.fromJson(Map<String, dynamic> json) {
     return UplinkStatus(
       interface: pickString(
-          json, ['interface', 'ifname', 'l3_device', 'device', 'uplink']),
+          json, ['interface', 'ifname', 'l3_device', 'device', 'uplink', 'name']),
       connectionState: _connectionState(json),
       wanIp: pickString(json, ['wan_ip', 'ipaddr', 'ip', 'ipv4', 'address']),
       gateway: pickString(json, ['gateway', 'gw', 'nexthop']),

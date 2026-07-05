@@ -136,5 +136,26 @@ void main() {
       final result = await _dispatch(client, 'uplink-status');
       expect(_text(result), contains('HTTP 500'));
     });
+
+    test('selects the WAN interface from a multi-interface list', () async {
+      // Live TCR100 regression: the interface list starts with LAN-side
+      // bridges; picking the first entry reported "guest" as the uplink.
+      final client = _mockClient((_) => FakeResponse.json(200, data: {
+            'data': [
+              {'name': 'guest', 'up': false},
+              {'name': 'lan', 'up': true, 'ipaddr': '192.168.1.1'},
+              {
+                'name': 'mob1s1a1',
+                'up': true,
+                'ipaddr': '100.64.0.1',
+                'gateway': '100.64.0.254',
+              },
+            ],
+          }));
+      final json = _json(await _dispatch(client, 'uplink-status'));
+      expect(json['interface'], 'mob1s1a1');
+      expect(json['connection_state'], 'up');
+      expect(json['wan_ip'], '100.64.0.1');
+    });
   });
 }

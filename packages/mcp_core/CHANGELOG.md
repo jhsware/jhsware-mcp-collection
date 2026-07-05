@@ -8,6 +8,11 @@
   unbounded, so a stalled body could hang forever), and any `TimeoutException`
   in the send path maps to `ConnectionFailure('request timed out ...')` instead
   of escaping as a raw exception.
+- `JsonHttpClient`: a TLS failure during the handshake (`HandshakeException` /
+  `CertificateException`, typically a self-signed device certificate) now maps
+  to `ConnectionFailure` with an actionable `--insecure-tls` /
+  `*_INSECURE_TLS` hint instead of escaping as a raw exception (2026-07 live
+  TCR100 triage).
 - `OperationRouter.dispatch`: wraps every handler in a top-level guard — an
   uncaught handler exception is converted into an `actionableError` naming the
   operation and is never propagated to the MCP host.

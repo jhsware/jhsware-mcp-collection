@@ -84,9 +84,17 @@ final List<String> disruptiveOperations = _buildOperations(
 /// When [config] is provided a [RutosRestClient] is built from it and bound to
 /// the implemented operation handlers (and its `backupSecret` threaded into
 /// `save-state`); without it the tool still lists its operations but
-/// implemented handlers report that no connection is configured.
-McpServer createTeltonikaServer([ServerConfig? config]) {
-  final client = config == null ? null : RutosRestClient(config: config);
+/// implemented handlers report that no connection is configured. [logPath] /
+/// [pingPath] override the client's (verify) system-log and ping REST paths
+/// (`--log-path` / `--ping-path`, `TELTONIKA_LOG_PATH` / `TELTONIKA_PING_PATH`).
+McpServer createTeltonikaServer([
+  ServerConfig? config,
+  String? logPath,
+  String? pingPath,
+]) {
+  final client = config == null
+      ? null
+      : RutosRestClient(config: config, logPath: logPath, pingPath: pingPath);
   final server = McpServer(
     Implementation(name: 'teltonika-mcp', version: '0.1.0'),
   );

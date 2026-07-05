@@ -70,6 +70,31 @@ void main() {
     expect(json['uptime_seconds'], 100);
   });
 
+  test('device-status merges grouped payloads and nested resource fields',
+      () async {
+    // Live TCR100 regression: the payload groups fields into sub-objects and
+    // nests memory/load, which previously parsed as all-null.
+    final client = _client(device: {
+      'static': {
+        'model': 'TCR100',
+        'serial': 'SN1',
+        'firmware_version': 'TCR1_R_00.07.14.2',
+      },
+      'dynamic': {
+        'uptime': 4200,
+        'memory': {'total': 256, 'free': 64},
+        'load': [0.42, 0.30, 0.25],
+      },
+    });
+    final json = _json(await _dispatch(client, {'operation': 'device-status'}));
+    expect(json['model'], 'TCR100');
+    expect(json['firmware'], 'TCR1_R_00.07.14.2');
+    expect(json['serial'], 'SN1');
+    expect(json['uptime_seconds'], 4200);
+    expect(json['memory_usage'], 75);
+    expect(json['cpu_usage'], 0.42);
+  });
+
   test('firmware-status reports an available update', () async {
     final client = _client(firmware: {
       'version': '1.0',

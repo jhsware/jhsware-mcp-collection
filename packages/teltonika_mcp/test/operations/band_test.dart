@@ -18,6 +18,7 @@ RutosRestClient _client({
   Map<String, dynamic> status = const {'band': 'B3'},
   List<dynamic> operators = const [],
   void Function(String body)? onPut,
+  FakeResponse? configGetResponse,
 }) {
   final fake = FakeHttpClient.handler((request) {
     final path = request.url.path;
@@ -31,9 +32,10 @@ RutosRestClient _client({
         onPut?.call(request.body);
         return FakeResponse.json(200, data: {'success': true});
       }
-      return FakeResponse.json(200, data: {
-        'data': [config],
-      });
+      return configGetResponse ??
+          FakeResponse.json(200, data: {
+            'data': [config],
+          });
     }
     if (path == '/api/v1/modems/status') {
       return FakeResponse.json(200, data: {
@@ -71,6 +73,19 @@ void main() {
     expect(json['band_selection'], 'manual');
     expect(json['locked_bands'], ['B3', 'B7']);
     expect(json['active_band'], 'B3');
+  });
+
+  test('band-status degrades when modems/config is unimplemented', () async {
+    // Live TCR100: modems/config returned HTTP 501 on this firmware.
+    final client = _client(
+      status: {'band': 'B3'},
+      configGetResponse: FakeResponse(501, body: 'not implemented'),
+    );
+    final json = _json(await _dispatch(client, {'operation': 'band-status'}));
+    expect(json['active_band'], 'B3');
+    expect(json['band_selection'], isNull);
+    expect(json['locked_bands'], isEmpty);
+    expect(json['note'], contains('501'));
   });
 
   test('set-band requires the bands parameter', () async {

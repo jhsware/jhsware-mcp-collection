@@ -12,9 +12,22 @@ Future<CallToolResult> _bandStatus(
   Map<String, dynamic> args,
 ) async {
   // TODO(verify): /modems/{id}/config + /modems/{id}/status.
-  final config = ModemConfig.fromJson(
-      firstModem(await client.getJson('modems/config')) ??
-          const <String, dynamic>{});
+  // Live TCR100: GET modems/config returned HTTP 501 (route not implemented
+  // on that firmware). Degrade to the modem status alone instead of failing
+  // the whole operation — the active band is still a useful read-back.
+  Map<String, dynamic>? configJson;
+  String? note;
+  try {
+    configJson = firstModem(await client.getJson('modems/config'));
+  } on HttpFailure catch (failure) {
+    if (failure.statusCode == 501 || failure.statusCode == 404) {
+      note = 'modems/config is not implemented on this firmware '
+          '(HTTP ${failure.statusCode}); band selection/lock is unavailable.';
+    } else {
+      rethrow;
+    }
+  }
+  final config = ModemConfig.fromJson(configJson ?? const <String, dynamic>{});
   final status = ModemStatus.fromJson(
       firstModem(await client.getJson('modems/status')) ??
           const <String, dynamic>{});
@@ -22,6 +35,7 @@ Future<CallToolResult> _bandStatus(
     'band_selection': config.bandSelection,
     'locked_bands': config.lockedBands,
     'active_band': status.band,
+    'note': ?note,
   });
 }
 

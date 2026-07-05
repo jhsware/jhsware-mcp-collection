@@ -34,11 +34,31 @@ OperationHandler withClient(RutosRestClient? client, ClientHandler handler) {
             'and that the account is not locked.',
       );
     } on HttpFailure catch (failure) {
+      // Surface the response body: RutOS error envelopes ({"errors":[...]})
+      // say whether a 403 is a permission problem or an unknown path, which
+      // is exactly what field triage needs.
+      final body = failure.body.trim();
+      final detail = body.isEmpty
+          ? ''
+          : ' Router response: ${truncateText(body, maxChars: 300)}';
+      final suggestion = switch (failure.statusCode) {
+        403 =>
+          'On RutOS a 403 means either the REST path is wrong for this '
+          'firmware or the API user\'s group lacks access to this endpoint '
+          'group. Retry as the primary admin user — if it still fails, the '
+          'path is wrong: verify it against the device\'s API reference '
+          '(several paths are still marked (verify) in the design doc).',
+        404 || 501 =>
+          'The endpoint is not implemented on this firmware / API version. '
+          'Verify the path against the device\'s API reference for the '
+          'installed RutOS release.',
+        _ =>
+          'Verify the endpoint exists on this firmware — several RutOS paths '
+          'are still marked (verify) in the design doc.',
+      };
       return actionableError(
-        'The router returned HTTP ${failure.statusCode}.',
-        suggestion:
-            'Verify the endpoint exists on this firmware — several RutOS paths '
-            'are still marked (verify) in the design doc.',
+        'The router returned HTTP ${failure.statusCode}.$detail',
+        suggestion: suggestion,
       );
     } on ConnectionFailure catch (failure) {
       return actionableError(

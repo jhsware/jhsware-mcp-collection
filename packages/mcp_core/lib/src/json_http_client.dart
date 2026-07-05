@@ -150,6 +150,18 @@ class JsonHttpClient {
       throw ConnectionFailure(
         'request timed out after ${timeout.inSeconds}s',
       );
+    } on TlsException catch (e) {
+      // HandshakeException / CertificateException: typically a self-signed
+      // device certificate rejected during the TLS handshake. Without this
+      // clause the raw exception would escape the ConnectionFailure mapping.
+      final os = e.osError;
+      final detail = os == null ? e.message : '${e.message} (${os.message})';
+      throw ConnectionFailure(
+        'TLS handshake failed: $detail. If the device uses a self-signed '
+        'certificate and you trust this host, retry with --insecure-tls '
+        '(or the *_INSECURE_TLS environment fallback); otherwise install a '
+        'trusted certificate on the device.',
+      );
     } on SocketException catch (e) {
       throw ConnectionFailure(e.message);
     } on http.ClientException catch (e) {

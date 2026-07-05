@@ -13,13 +13,29 @@ Future<void> main(List<String> arguments) async {
       'Provide --host, --username and --password (or the TELTONIKA_HOST, '
       'TELTONIKA_USERNAME and TELTONIKA_PASSWORD environment variables). '
       'Optional: --insecure-tls, --api-version, --backup-secret, '
-      '--backup-root (restrict save-state/restore-state paths to a directory).',
+      '--backup-root (restrict save-state/restore-state paths to a '
+      'directory), --log-path / --ping-path (override the (verify) '
+      'system-log and ping REST paths for this firmware).',
     );
     exitCode = 64; // EX_USAGE
     return;
   }
 
-  final server = createTeltonikaServer(config);
+  // REST path overrides (see docs/live-verification-checklist.md): let a
+  // supervised verification session correct the (verify) endpoints without a
+  // rebuild.
+  final flags = parseFlagArgs(arguments);
+  String? pathOverride(String flag, String envSuffix) {
+    final value =
+        flags.scalars[flag] ?? Platform.environment['TELTONIKA_$envSuffix'];
+    return (value == null || value.isEmpty) ? null : value;
+  }
+
+  final server = createTeltonikaServer(
+    config,
+    pathOverride('log-path', 'LOG_PATH'),
+    pathOverride('ping-path', 'PING_PATH'),
+  );
   await runStdioServer(
     server,
     startupMessage: 'Teltonika MCP server running on stdio',

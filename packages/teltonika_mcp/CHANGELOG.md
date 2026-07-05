@@ -2,6 +2,33 @@
 
 ## [0.2.0] - Unreleased
 
+### Fixed (2026-07 live TCR100 triage)
+- **`uplink-status` picked the wrong interface.** The `interfaces/status`
+  response lists every network interface and was reduced with `firstModem`
+  (first entry wins), so the operation reported the `guest` bridge (down, no
+  WAN IP) while the mobile uplink was up. A WAN-aware selector now scores
+  candidates (wan/mob names, area/zone, up state, WAN IP/gateway present) and
+  LAN-side bridges can no longer win.
+- **`device-status` returned all-null firmware/uptime/memory/CPU.** Grouped
+  payloads (e.g. `static`/`dynamic` sub-objects) are now merged flat
+  (`flattenDeviceStatus`); candidate keys extended (`firmware_version`,
+  `uptime_seconds`); memory usage derived from nested `memory: {total, free}`
+  (used percent); CPU from a loadavg-style list (1-minute value).
+- **`band-status` degrades instead of failing on HTTP 501/404** from
+  `modems/config` (not implemented on TCR100 firmware): it still returns the
+  active band from `modems/status` plus a `note`. `set-band`/`set-operator`
+  still PUT `modems/config` and remain **(verify)** on this firmware.
+- **`system-log` default path** switched from the guessed `system/logs`
+  (HTTP 403 on the live device) to the documented `events_log/config/system`
+  (Web API fundamentals) — still **(verify)**. New `--log-path` /
+  `--ping-path` (`TELTONIKA_LOG_PATH` / `TELTONIKA_PING_PATH`) overrides let
+  a live-verification session correct either path without a rebuild.
+- **HTTP errors are now actionable.** Tool results include a response-body
+  snippet and status-specific guidance (403: wrong path vs missing API user
+  group permissions — retry as admin to discriminate; 404/501: endpoint not
+  implemented on this firmware). TLS handshake failures surface as a
+  connection error with an `--insecure-tls` hint (see mcp_core 0.5.0).
+
 ### Fixed / Changed (2026-07 code review)
 - **Backup round-trip correctness.** `save-state` now stores only the config
   payload — a `{success, data}` response envelope is stripped via a documented

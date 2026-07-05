@@ -63,7 +63,7 @@ Future<CallToolResult> _systemLog(
 
   // 3. Fetch from the (verify) log endpoint with the filters as query params.
   final response = await client.getJsonWithQuery(
-    RutosRestClient.systemLogPath,
+    client.systemLogPath,
     params: <String, String?>{
       'limit': lines.toString(),
       'severity': severity,
